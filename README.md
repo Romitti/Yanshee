@@ -1,23 +1,24 @@
-# Robô Yanshee: aceno ao reconhecer um rosto
+# Robô Yanshee: avisa ao reconhecer rosto e mão
 
 Projeto final da disciplina de **Robótica Humanoide e Inteligência Artificial**.
 
 ## Finalidade
 
-O robô humanoide Yanshee (API **YanAPI**) monitora o ambiente com **reconhecimento facial**. Ao detectar ao menos um rosto, ele **acena** com a mão direita, **fala** e **escreve "Olá meu jovem!" no display OLED** da Yanshee Expansion Board. Depois espera alguns segundos e volta a monitorar.
+O robô humanoide Yanshee (API **YanAPI**) fica monitorando o ambiente pela câmera. Ao ver um **rosto**, fala e escreve **"Rosto detectado"**; ao reconhecer uma **mão** (gesto da YanAPI), fala e escreve **"Mão detectada"**. A fala sai pelo robô e o texto aparece no display OLED da Yanshee Expansion Board. O aceno é opcional (`ACENAR_AO_DETECTAR_ROSTO`).
 
 **Parada de emergência:** o botão CHAVE1 da placa (GPIO21 no esquemático, **BCM 5** no Python) interrompe movimento, fala e reconhecimento na hora e encerra o programa. O LED fica vermelho e o display mostra "PARADO". O robô não volta à pose inicial, para não fazer outro movimento.
 
 Indicação por LED do botão do peito:
 
 - azul piscando: monitorando;
-- verde: rosto detectado, acenando.
+- verde: rosto detectado;
+- amarelo: mão detectada.
 
 ## Funcionamento
 
 1. Conecta ao robô em `ROBOT_IP`, fala **"HI GYS"** (também no display) e passa a procurar rostos.
-2. Em loop, chama `sync_do_face_recognition(type="quantity")` e conta os rostos retornados.
-3. Se a contagem for maior ou igual a `LIMIAR_ROSTOS` e o `COOLDOWN` tiver passado, executa `sync_play_motion(name="wave", direction="right")`.
+2. Em loop, chama `sync_do_face_recognition(type="quantity")` (rostos) e `sync_do_gesture_recognition()` (mãos), cada uma com limite de tempo.
+3. Se houver ao menos `LIMIAR_ROSTOS` rostos, ou um gesto diferente de `none`, e o `COOLDOWN` do tipo tiver passado, mostra a mensagem no OLED e a fala.
 4. Se o botão de emergência for pressionado, para tudo e encerra;
 5. Com `Ctrl+C`, para o reconhecimento, apaga o LED e volta o robô à pose inicial (`reset`).
 
@@ -37,7 +38,7 @@ Funções do `main.py`:
 | `led()` | Controla o LED do botão do peito |
 | `contar_rostos_em()` | Procura a quantidade de rostos no JSON de retorno, em qualquer nível |
 | `detectar_rostos()` | Faz o reconhecimento facial e devolve o número de rostos |
-| `acenar()` | Acende o LED verde e executa o movimento `wave` |
+| `anunciar()` | Mostra a mensagem no OLED, fala e (opcionalmente) acena |
 | `iniciar_tela()` / `escrever_na_tela()` | Inicializa o OLED e escreve a mensagem (ou apaga a tela) |
 | `main()` | Conecta, executa o loop de detecção e encerra com segurança |
 
@@ -46,15 +47,18 @@ Funções do `main.py`:
 | Constante | Padrão | Função |
 |---|---|---|
 | `ROBOT_IP` | `"auto"` | `"auto"` procura o servidor da YanAPI (porta 9090) em 127.0.0.1 e nos IPs do robô. Rodando do PC, use o IP real |
-| `LIMIAR_ROSTOS` | `1` | Mínimo de rostos para acenar |
-| `COOLDOWN` | `5.0` s | Intervalo mínimo entre dois acenos |
+| `LIMIAR_ROSTOS` | `1` | Mínimo de rostos para avisar |
+| `COOLDOWN` | `5.0` s | Intervalo mínimo entre dois avisos do mesmo tipo |
 | `INTERVALO` | `0.5` s | Pausa do loop quando não há rosto |
 | `VELOCIDADE` | `"normal"` | Velocidade do aceno |
 | `DEBUG` | `False` | Imprime o retorno bruto da API |
-| `MENSAGEM` | `"Olá meu jovem!"` | Texto exibido no OLED e falado |
+| `MENSAGEM_ROSTO` | `"Rosto detectado"` | Falada e exibida no OLED ao reconhecer um rosto |
+| `MENSAGEM_MAO` | `"Mão detectada"` | Falada e exibida no OLED ao reconhecer uma mão |
+| `ACENAR_AO_DETECTAR_ROSTO` | `False` | Também acena ao ver um rosto |
+| `DETECTAR_MAO` | `True` | Liga o reconhecimento de mão (gestos da YanAPI) |
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
 | `SAUDACAO_INICIAL` | `"HI GYS"` | Falada e exibida uma vez ao iniciar |
-| `TEMPO_LEITURA` | `3.0` s | Tempo esperando a câmera devolver a contagem de rostos |
+| `TEMPO_LEITURA` | `8.0` s | Tempo máximo esperando a câmera devolver o resultado |
 | `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
 | `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
@@ -72,7 +76,7 @@ Funções do `main.py`:
 python main.py
 ```
 
-Se o robô não acenar, defina `DEBUG = True` para ver o retorno da API e conferir o formato do JSON.
+Se o robô não reagir, defina `DEBUG = True` para ver o retorno da API e conferir o formato do JSON.
 
 **Teste do display** (no robô): `python3 oled.py --testar` mostra 4 variantes (SSD1306/SH1106, normal/girado), 4 s cada. Use a que aparecer nítida em `OLED_MODELO` e `OLED_GIRAR`.
 

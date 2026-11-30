@@ -32,8 +32,12 @@ TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de ro
 TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
 SAUDACAO_INICIAL = "HI GYS"   # falada (e mostrada no OLED) uma vez, ao iniciar
-MENSAGEM = "Olá meu jovem!"   # falada e mostrada ao reconhecer um rosto
+MENSAGEM_ROSTO = "Rosto detectado"   # falada e mostrada ao reconhecer um rosto
+MENSAGEM_MAO = "Mão detectada"       # falada e mostrada ao reconhecer uma mao
 FALAR = True
+ACENAR_AO_DETECTAR_ROSTO = False     # True: alem de falar, acena ao ver um rosto
+DETECTAR_MAO = True
+GESTOS_SEM_MAO = ("", "none")        # retornos da API que significam "nenhuma mao"
 OLED_MODELO = "SSD1306"  # troque para "SH1106" se a tela sair deslocada ou com ruido
                          # (python3 oled.py --testar mostra as 4 variantes)
 OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
@@ -136,6 +140,30 @@ def detectar_rostos():
     return quantidade_do_retorno(retorno) or 0
 
 
+def gesto_do_retorno(retorno):
+    """Extrai o nome do gesto (ex.: 'ok', 'good'); None se nao houver mao reconhecida."""
+    if not isinstance(retorno, dict) or retorno.get("code", 0) not in (0, "0"):
+        return None
+    data = retorno.get("data", retorno)
+    gesto = data.get("gesture") if isinstance(data, dict) else None
+    if isinstance(gesto, list):
+        gesto = next((g for g in gesto if isinstance(g, str)), None)
+    if not isinstance(gesto, str):
+        return None
+    gesto = gesto.strip().lower()
+    return None if gesto in GESTOS_SEM_MAO else gesto
+
+
+def detectar_mao():
+    """Retorna o gesto reconhecido pela camera, ou None se nao houver mao."""
+    retorno = com_timeout(lambda: YanAPI.sync_do_gesture_recognition(), TEMPO_LEITURA)
+    depurar("gesto", retorno)
+    if retorno is None:
+        com_timeout(lambda: YanAPI.stop_gesture_recognition(), TEMPO_LIMITE_API)
+        return None
+    return gesto_do_retorno(retorno)
+
+
 def iniciar_tela():
     global tela
     if Oled is None:
@@ -172,13 +200,16 @@ def saudar():
     print("Saudacao concluida.")
 
 
-def acenar():
-    led("green", "on")
-    escrever_na_tela(MENSAGEM)
+def anunciar(mensagem, cor, acenar=False):
+    """Mostra a mensagem no OLED, fala e (opcionalmente) acena."""
+    led(cor, "on")
+    escrever_na_tela(mensagem)
     if FALAR:
-        com_seguranca(lambda: YanAPI.start_voice_tts(tts=MENSAGEM, interrupt=False))
-    com_seguranca(lambda: YanAPI.sync_play_motion(
-        name="wave", direction="right", speed=VELOCIDADE, repeat=1))
+        print("Robo: {}".format(mensagem))
+        com_seguranca(lambda: YanAPI.sync_do_tts(tts=mensagem, interrupt=False), 10)
+    if acenar:
+        com_seguranca(lambda: YanAPI.sync_play_motion(
+            name="wave", direction="right", speed=VELOCIDADE, repeat=1))
 
 
 def parar_tudo():
@@ -186,6 +217,7 @@ def parar_tudo():
     com_seguranca(lambda: YanAPI.stop_play_motion(name=""))
     com_seguranca(lambda: YanAPI.stop_voice_tts())
     com_seguranca(lambda: YanAPI.stop_face_recognition(type="quantity"))
+    com_seguranca(lambda: YanAPI.stop_gesture_recognition())
 
 
 def ao_pressionar_emergencia():
@@ -235,19 +267,30 @@ def main():
         return
 
     iniciar_botao()
-    ultimo_aceno = 0.0
+    ultimo = {"rosto": 0.0, "mao": 0.0}   # horario do ultimo aviso de cada tipo
     try:
         saudar()
-        print("Procurando rostos... (Ctrl+C ou botao de emergencia para parar)")
+        print("Procurando rostos e maos... (Ctrl+C ou botao de emergencia para parar)")
         while not emergencia_acionada():
             led("blue", "blink")
-            if (detectar_rostos() >= LIMIAR_ROSTOS
-                    and time.time() - ultimo_aceno >= COOLDOWN
-                    and not emergencia_acionada()):
-                print("Rosto detectado! Acenando.")
-                acenar()
-                ultimo_aceno = time.time()
-            else:
+            avisou = False
+
+            if detectar_rostos() >= LIMIAR_ROSTOS and not emergencia_acionada():
+                if time.time() - ultimo["rosto"] >= COOLDOWN:
+                    print("Rosto detectado!")
+                    anunciar(MENSAGEM_ROSTO, "green", ACENAR_AO_DETECTAR_ROSTO)
+                    ultimo["rosto"] = time.time()
+                    avisou = True
+
+            if DETECTAR_MAO and not emergencia_acionada():
+                gesto = detectar_mao()
+                if gesto and time.time() - ultimo["mao"] >= COOLDOWN:
+                    print("Mao detectada! (gesto: {})".format(gesto))
+                    anunciar(MENSAGEM_MAO, "yellow")
+                    ultimo["mao"] = time.time()
+                    avisou = True
+
+            if not avisou:
                 time.sleep(INTERVALO)
     except KeyboardInterrupt:
         pass
