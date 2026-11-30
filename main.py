@@ -121,41 +121,19 @@ def depurar(rotulo, valor):
 
 
 def detectar_rostos():
-    """Conta os rostos vistos pela camera, sem nunca travar.
+    """Conta os rostos vistos pela camera, do mesmo jeito do codigo antigo que funcionava.
 
-    Replica o que sync_do_face_recognition faz (start com timestamp, consulta ate
-    status "idle"), mas com limite de tempo em cada chamada e no total.
+    Usa sync_do_face_recognition, mas com limite de tempo para nao travar o programa.
     """
-    marca = int(time.time())
-    try:
-        inicio = com_timeout(lambda: YanAPI.start_face_recognition(
-            type="quantity", timestamp=marca), TEMPO_LIMITE_API)
-        depurar("start_face_recognition", inicio)
-        if inicio is None:
-            return 0
-        if isinstance(inicio, dict) and inicio.get("code", 0) not in (0, "0"):
-            avisar("Nao foi possivel iniciar o reconhecimento: {}".format(inicio))
-            return 0
-
-        limite = time.time() + TEMPO_LEITURA
-        while time.time() < limite and not emergencia_acionada():
-            retorno = com_timeout(lambda: YanAPI.get_visual_task_result(
-                option="face", type="quantity"), TEMPO_LIMITE_API)
-            depurar("resultado", retorno)
-            quantidade = quantidade_do_retorno(retorno)
-            if quantidade:
-                return quantidade
-            concluido = (isinstance(retorno, dict)
-                         and retorno.get("timestamp") == marca
-                         and retorno.get("status") == "idle")
-            if concluido:
-                return 0
-            time.sleep(0.4)
-        avisar("A camera nao devolveu o resultado em {:.0f}s.".format(TEMPO_LEITURA))
-        return 0
-    finally:
+    retorno = com_timeout(lambda: YanAPI.sync_do_face_recognition(type="quantity"),
+                          TEMPO_LEITURA)
+    depurar("reconhecimento", retorno)
+    if retorno is None:
+        # se a chamada travou, a tarefa pode ficar ativa: para antes da proxima volta
         com_timeout(lambda: YanAPI.stop_face_recognition(type="quantity"),
                     TEMPO_LIMITE_API)
+        return 0
+    return quantidade_do_retorno(retorno) or 0
 
 
 def iniciar_tela():
