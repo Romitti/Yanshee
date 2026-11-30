@@ -11,11 +11,16 @@ except ImportError:
     Oled = None
 
 try:
+    from conexao import descobrir_ip
+except ImportError:
+    descobrir_ip = None
+
+try:
     from botao import BotaoEmergencia
 except ImportError:
     BotaoEmergencia = None
 
-ROBOT_IP = "127.0.0.1"
+ROBOT_IP = "auto"   # "auto" testa 127.0.0.1 e os IPs do robo; ou use um IP fixo, ex.: "192.168.1.100"
 
 LIMIAR_ROSTOS = 1
 COOLDOWN = 5.0
@@ -230,16 +235,25 @@ def emergencia_acionada():
     return botao is not None and botao.acionado.is_set()
 
 
+def conectar():
+    """Acha o servidor da YanAPI (porta 9090) e aponta a biblioteca para ele."""
+    ip = descobrir_ip(ROBOT_IP) if descobrir_ip else ROBOT_IP
+    if ip is None:
+        return False
+    YanAPI.yan_api_init(ip)
+    print("YanAPI respondendo em {}:9090".format(ip))
+    return True
+
+
 def main():
-    try:
-        YanAPI.yan_api_init(ROBOT_IP)
-        time.sleep(1)
-    except Exception:
-        print("Nao foi possivel conectar ao robo. Confira o IP.")
+    iniciar_tela()
+    if not conectar():
+        print("O servidor da YanAPI nao esta respondendo na porta 9090.")
+        print("Se este script roda no robo: confirme que o servico do robo esta ligado.")
+        print("Se roda no PC: defina ROBOT_IP com o IP do robo (mesma rede).")
+        escrever_na_tela("SEM API")
         return
 
-    print("Conectado.")
-    iniciar_tela()
     iniciar_botao()
     ultimo_aceno = 0.0
     try:

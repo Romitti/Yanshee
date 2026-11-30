@@ -12,8 +12,9 @@ import threading
 import time
 
 import YanAPI
+from conexao import descobrir_ip
 
-ROBOT_IP = "127.0.0.1" if len(sys.argv) < 2 else sys.argv[1]
+ROBOT_IP = "auto" if len(sys.argv) < 2 else sys.argv[1]
 LIMITE = 8.0
 
 
@@ -44,8 +45,15 @@ def com_timeout(nome, funcao, segundos=LIMITE):
 
 
 def main():
-    print("IP do robo:", ROBOT_IP)
-    com_timeout("yan_api_init", lambda: YanAPI.yan_api_init(ROBOT_IP))
+    print("Procurando o servidor da YanAPI (porta 9090)...")
+    ip = descobrir_ip(ROBOT_IP)
+    if ip is None:
+        print("\n[ERRO] Nenhum servidor respondeu na porta 9090.")
+        print("Rodando no robo: o servico do robo precisa estar ligado.")
+        print("Rodando no PC:   python diagnostico_rosto.py IP_DO_ROBO")
+        return
+    print("[OK]     servidor em {}:9090".format(ip))
+    com_timeout("yan_api_init", lambda: YanAPI.yan_api_init(ip))
     com_timeout("bateria", lambda: YanAPI.get_robot_battery_value())
     com_timeout("fala assincrona (start_voice_tts)",
                 lambda: YanAPI.start_voice_tts(tts="teste", interrupt=False))

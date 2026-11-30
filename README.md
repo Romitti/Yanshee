@@ -45,7 +45,7 @@ Funções do `main.py`:
 
 | Constante | Padrão | Função |
 |---|---|---|
-| `ROBOT_IP` | `"127.0.0.1"` | IP do robô. Use o IP real se rodar do PC |
+| `ROBOT_IP` | `"auto"` | `"auto"` procura o servidor da YanAPI (porta 9090) em 127.0.0.1 e nos IPs do robô. Rodando do PC, use o IP real |
 | `LIMIAR_ROSTOS` | `1` | Mínimo de rostos para acenar |
 | `COOLDOWN` | `5.0` s | Intervalo mínimo entre dois acenos |
 | `INTERVALO` | `0.5` s | Pausa do loop quando não há rosto |
@@ -77,3 +77,5 @@ Se o robô não acenar, defina `DEBUG = True` para ver o retorno da API e confer
 **Teste do display** (no robô): `python3 oled.py --testar` mostra 4 variantes (SSD1306/SH1106, normal/girado), 4 s cada. Use a que aparecer nítida em `OLED_MODELO` e `OLED_GIRAR`.
 
 **Teste do reconhecimento de rosto** (no robô): `python3 diagnostico_rosto.py` roda cada passo da câmera com limite de tempo e mostra o retorno bruto da API. Use quando o robô não reconhecer rostos.
+
+**Erro "Connection refused" na porta 9090:** o servidor da YanAPI não está respondendo no endereço usado. O [conexao.py](conexao.py) testa 127.0.0.1 e os IPs do robô e usa o primeiro que responder. Se nenhum responder, o serviço do robô está desligado ou o script roda em outra máquina (defina `ROBOT_IP`).
