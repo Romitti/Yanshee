@@ -6,6 +6,8 @@ Projeto final da disciplina de **Robótica Humanoide e Inteligência Artificial*
 
 O robô humanoide Yanshee (API **YanAPI**) monitora o ambiente com **reconhecimento facial**. Ao detectar ao menos um rosto, ele **acena** com a mão direita, **fala** e **escreve "Olá meu jovem!" no display OLED** da Yanshee Expansion Board. Depois espera alguns segundos e volta a monitorar.
 
+**Parada de emergência:** o botão CHAVE1 da placa (GPIO21 no esquemático, **BCM 5** no Python) interrompe movimento, fala e reconhecimento na hora e encerra o programa. O LED fica vermelho e o display mostra "PARADO". O robô não volta à pose inicial, para não fazer outro movimento.
+
 Indicação por LED do botão do peito:
 
 - azul piscando: monitorando;
@@ -16,13 +18,15 @@ Indicação por LED do botão do peito:
 1. Conecta ao robô em `ROBOT_IP`.
 2. Em loop, chama `sync_do_face_recognition(type="quantity")` e conta os rostos retornados.
 3. Se a contagem for maior ou igual a `LIMIAR_ROSTOS` e o `COOLDOWN` tiver passado, executa `sync_play_motion(name="wave", direction="right")`.
-4. Com `Ctrl+C`, para o reconhecimento, apaga o LED e volta o robô à pose inicial (`reset`).
+4. Se o botão de emergência for pressionado, para tudo e encerra;
+5. Com `Ctrl+C`, para o reconhecimento, apaga o LED e volta o robô à pose inicial (`reset`).
 
 ## Estrutura
 
 Arquivos:
 
 - [main.py](main.py): programa principal;
+- [botao.py](botao.py): vigia o botão de emergência em uma thread (debounce de ~40 ms), por isso reage mesmo durante um movimento ou fala;
 - [oled.py](oled.py): driver do OLED 128x64 (I²C 0x3C) com fonte 5x7 e acentos, compatível com Python 3.5, só smbus2.
 
 Funções do `main.py`:
@@ -51,12 +55,14 @@ Funções do `main.py`:
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
 | `OLED_MODELO` | `"SH1106"` | Controlador do OLED (`"SSD1306"` se a tela sair deslocada) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
+| `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
 
 ## Requisitos
 
 - Robô Yanshee ligado e na mesma rede, se o script rodar fora dele.
 - Python 3 com o pacote `YanAPI` instalado.
 - Para o OLED: rodar no Raspberry Pi do robô, com `smbus2==0.6.1` (`python3 -m pip install --user smbus2==0.6.1`). Sem ele, o programa segue sem display.
+- Para o botão: `RPi.GPIO` (`sudo apt install python3-rpi.gpio`). Sem ele, o programa segue sem botão.
 
 ## Execução
 
