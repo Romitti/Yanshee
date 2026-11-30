@@ -75,3 +75,5 @@ python main.py
 Se o robô não acenar, defina `DEBUG = True` para ver o retorno da API e conferir o formato do JSON.
 
 **Teste do display** (no robô): `python3 oled.py --testar` mostra 4 variantes (SSD1306/SH1106, normal/girado), 4 s cada. Use a que aparecer nítida em `OLED_MODELO` e `OLED_GIRAR`.
+
+**Teste do reconhecimento de rosto** (no robô): `python3 diagnostico_rosto.py` roda cada passo da câmera com limite de tempo e mostra o retorno bruto da API. Use quando o robô não reconhecer rostos.

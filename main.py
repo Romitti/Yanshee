@@ -1,4 +1,6 @@
 # -*- coding: utf-8 -*-
+import asyncio
+import threading
 import time
 
 import YanAPI
@@ -19,8 +21,9 @@ LIMIAR_ROSTOS = 1
 COOLDOWN = 5.0
 INTERVALO = 0.5
 VELOCIDADE = "normal"
-DEBUG = False
-TEMPO_LEITURA = 3.0      # segundos esperando a camera devolver a contagem de rostos
+DEBUG = True             # mostra no terminal o que a camera devolve (so quando muda)
+TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de rostos
+TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
 SAUDACAO_INICIAL = "HI GYS"   # falada (e mostrada no OLED) uma vez, ao iniciar
 MENSAGEM = "Olá meu jovem!"   # falada e mostrada ao reconhecer um rosto
@@ -36,11 +39,34 @@ botao = None
 ultimo_aviso = None
 
 
-def com_seguranca(funcao):
-    try:
-        funcao()
-    except Exception:
-        pass
+def com_timeout(funcao, segundos, padrao=None):
+    """Executa uma chamada da API sem deixar o programa travar nela."""
+    resultado = {}
+
+    def alvo():
+        try:
+            # As funcoes sync_* da YanAPI usam asyncio e precisam de um loop proprio.
+            asyncio.set_event_loop(asyncio.new_event_loop())
+            resultado["valor"] = funcao()
+        except BaseException as erro:
+            resultado["erro"] = erro
+
+    thread = threading.Thread(target=alvo)
+    thread.daemon = True
+    thread.start()
+    thread.join(segundos)
+    if thread.is_alive():
+        avisar("A API nao respondeu em {:.0f}s.".format(segundos))
+        return padrao
+    if "erro" in resultado:
+        avisar("Erro na API: {!r}".format(resultado["erro"]))
+        return padrao
+    return resultado.get("valor", padrao)
+
+
+def com_seguranca(funcao, segundos=TEMPO_LIMITE_API):
+    """Chama a API sem derrubar nem travar o programa; erros aparecem no terminal."""
+    com_timeout(funcao, segundos)
 
 
 def led(cor, modo):
@@ -83,42 +109,47 @@ def quantidade_do_retorno(retorno):
     return contar_rostos_em(retorno.get("data", retorno))
 
 
+def depurar(rotulo, valor):
+    if DEBUG:
+        avisar("[debug] {}: {}".format(rotulo, valor))
+
+
 def detectar_rostos():
-    """Inicia a tarefa de contagem de rostos e consulta o resultado ate o tempo limite.
+    """Conta os rostos vistos pela camera, sem nunca travar.
 
-    Evita sync_do_face_recognition, que nao tem timeout e pode travar o programa.
+    Replica o que sync_do_face_recognition faz (start com timestamp, consulta ate
+    status "idle"), mas com limite de tempo em cada chamada e no total.
     """
+    marca = int(time.time())
     try:
-        if not hasattr(YanAPI, "get_visual_task_result"):
-            retorno = YanAPI.sync_do_face_recognition(type="quantity")
-            if DEBUG:
-                print(retorno)
-            return quantidade_do_retorno(retorno) or 0
-
-        inicio = YanAPI.start_face_recognition(type="quantity")
-        if DEBUG:
-            print("start:", inicio)
+        inicio = com_timeout(lambda: YanAPI.start_face_recognition(
+            type="quantity", timestamp=marca), TEMPO_LIMITE_API)
+        depurar("start_face_recognition", inicio)
+        if inicio is None:
+            return 0
         if isinstance(inicio, dict) and inicio.get("code", 0) not in (0, "0"):
-            # tarefa anterior ainda ativa: para e tenta de novo na proxima volta
             avisar("Nao foi possivel iniciar o reconhecimento: {}".format(inicio))
-            YanAPI.stop_face_recognition(type="quantity")
             return 0
 
         limite = time.time() + TEMPO_LEITURA
         while time.time() < limite and not emergencia_acionada():
-            retorno = YanAPI.get_visual_task_result(option="face", type="quantity")
-            if DEBUG:
-                print(retorno)
+            retorno = com_timeout(lambda: YanAPI.get_visual_task_result(
+                option="face", type="quantity"), TEMPO_LIMITE_API)
+            depurar("resultado", retorno)
             quantidade = quantidade_do_retorno(retorno)
             if quantidade:
                 return quantidade
-            time.sleep(0.3)
-        return 0
-    except Exception as erro:
-        avisar("Falha no reconhecimento facial: {!r}".format(erro))
+            concluido = (isinstance(retorno, dict)
+                         and retorno.get("timestamp") == marca
+                         and retorno.get("status") == "idle")
+            if concluido:
+                return 0
+            time.sleep(0.4)
+        avisar("A camera nao devolveu o resultado em {:.0f}s.".format(TEMPO_LEITURA))
         return 0
     finally:
-        com_seguranca(lambda: YanAPI.stop_face_recognition(type="quantity"))
+        com_timeout(lambda: YanAPI.stop_face_recognition(type="quantity"),
+                    TEMPO_LIMITE_API)
 
 
 def iniciar_tela():
@@ -153,7 +184,8 @@ def escrever_na_tela(texto):
 def saudar():
     escrever_na_tela(SAUDACAO_INICIAL)
     print("Robo: {}".format(SAUDACAO_INICIAL))
-    com_seguranca(lambda: YanAPI.sync_do_tts(tts=SAUDACAO_INICIAL, interrupt=False))
+    com_seguranca(lambda: YanAPI.sync_do_tts(tts=SAUDACAO_INICIAL, interrupt=False), 10)
+    print("Saudacao concluida.")
 
 
 def acenar():
@@ -206,12 +238,13 @@ def main():
         print("Nao foi possivel conectar ao robo. Confira o IP.")
         return
 
+    print("Conectado.")
     iniciar_tela()
     iniciar_botao()
     ultimo_aceno = 0.0
     try:
         saudar()
-        print("Procurando rostos...")
+        print("Procurando rostos... (Ctrl+C ou botao de emergencia para parar)")
         while not emergencia_acionada():
             led("blue", "blink")
             if (detectar_rostos() >= LIMIAR_ROSTOS
