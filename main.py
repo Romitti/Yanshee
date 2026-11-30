@@ -1,6 +1,12 @@
+# -*- coding: utf-8 -*-
 import time
 
 import YanAPI
+
+try:
+    from oled import Oled
+except ImportError:
+    Oled = None
 
 ROBOT_IP = "127.0.0.1"
 
@@ -9,6 +15,13 @@ COOLDOWN = 5.0
 INTERVALO = 0.5
 VELOCIDADE = "normal"
 DEBUG = False
+
+MENSAGEM = "Olá meu jovem!"
+FALAR = True
+OLED_MODELO = "SH1106"   # troque para "SSD1306" se a tela sair deslocada ou com ruido
+OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
+
+tela = None
 
 
 def com_seguranca(funcao):
@@ -52,8 +65,37 @@ def detectar_rostos():
         return 0
 
 
+def iniciar_tela():
+    global tela
+    if Oled is None:
+        print("Modulo oled.py nao encontrado; seguindo sem display.")
+        return
+    try:
+        tela = Oled(modelo=OLED_MODELO, girar=OLED_GIRAR)
+        tela.iniciar()
+    except Exception as erro:
+        print("OLED indisponivel: {}".format(erro))
+        tela = None
+
+
+def escrever_na_tela(texto):
+    if tela is None:
+        return
+    try:
+        if texto:
+            tela.escrever_centralizado(texto)
+            tela.atualizar()
+        else:
+            tela.apagar_tela()
+    except Exception as erro:
+        print("Falha ao escrever no OLED: {}".format(erro))
+
+
 def acenar():
     led("green", "on")
+    escrever_na_tela(MENSAGEM)
+    if FALAR:
+        com_seguranca(lambda: YanAPI.start_voice_tts(tts=MENSAGEM, interrupt=False))
     com_seguranca(lambda: YanAPI.sync_play_motion(
         name="wave", direction="right", speed=VELOCIDADE, repeat=1))
 
@@ -66,6 +108,7 @@ def main():
         print("Nao foi possivel conectar ao robo. Confira o IP.")
         return
 
+    iniciar_tela()
     ultimo_aceno = 0.0
     try:
         while True:
@@ -82,6 +125,7 @@ def main():
     finally:
         com_seguranca(lambda: YanAPI.stop_face_recognition(type="quantity"))
         led("blue", "off")
+        escrever_na_tela("")
         com_seguranca(lambda: YanAPI.sync_play_motion(
             name="reset", direction="both", speed=VELOCIDADE, repeat=1))
 
