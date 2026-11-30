@@ -79,3 +79,5 @@ Se o robô não acenar, defina `DEBUG = True` para ver o retorno da API e confer
 **Teste do reconhecimento de rosto** (no robô): `python3 diagnostico_rosto.py` roda cada passo da câmera com limite de tempo e mostra o retorno bruto da API. Use quando o robô não reconhecer rostos.
 
 **Erro "Connection refused" na porta 9090:** o servidor da YanAPI não está respondendo no endereço usado. O [conexao.py](conexao.py) testa 127.0.0.1 e os IPs do robô e usa o primeiro que responder. Se nenhum responder, o serviço do robô está desligado ou o script roda em outra máquina (defina `ROBOT_IP`).
+
+**IP do robô:** a API fica em `http://[IP_DO_ROBO]:9090/v1/`. Para informar o IP sem editar o código: `python3 main.py 192.168.1.100` (o mesmo vale para `diagnostico_rosto.py`). No robô, `hostname -I` mostra o IP.

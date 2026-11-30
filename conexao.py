@@ -3,6 +3,8 @@
 import os
 import socket
 import subprocess
+from urllib.error import HTTPError
+from urllib.request import urlopen
 
 PORTA = 9090
 
@@ -13,6 +15,22 @@ def porta_aberta(ip, porta=PORTA, timeout=1.0):
         conexao.close()
         return True
     except (socket.error, OSError):
+        return False
+
+
+def api_responde(ip, porta=PORTA, timeout=3.0):
+    """Faz um GET em http://ip:9090/v1/devices/battery.
+
+    Qualquer resposta HTTP (mesmo 404) prova que o servidor esta de pe;
+    so erro de conexao conta como falha.
+    """
+    url = "http://{}:{}/v1/devices/battery".format(ip, porta)
+    try:
+        urlopen(url, timeout=timeout).close()
+        return True
+    except HTTPError:
+        return True
+    except Exception:
         return False
 
 
@@ -54,8 +72,11 @@ def descobrir_ip(preferido=None):
         if ip in testados:
             continue
         testados.append(ip)
-        if porta_aberta(ip):
+        if not porta_aberta(ip):
+            print("  {}:{} -> conexao recusada (nada escutando)".format(ip, PORTA))
+        elif not api_responde(ip):
+            print("  {}:{} -> porta aberta, mas /v1/ nao respondeu".format(ip, PORTA))
+        else:
             return ip
-    print("Nenhum servidor da YanAPI respondeu na porta {}. Testados: {}".format(
-        PORTA, ", ".join(testados)))
+    print("Nenhum servidor da YanAPI respondeu em http://IP:{}/v1/.".format(PORTA))
     return None

@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import asyncio
+import sys
 import threading
 import time
 
@@ -237,7 +238,8 @@ def emergencia_acionada():
 
 def conectar():
     """Acha o servidor da YanAPI (porta 9090) e aponta a biblioteca para ele."""
-    ip = descobrir_ip(ROBOT_IP) if descobrir_ip else ROBOT_IP
+    pedido = sys.argv[1] if len(sys.argv) > 1 else ROBOT_IP   # python3 main.py 192.168.1.100
+    ip = descobrir_ip(pedido) if descobrir_ip else pedido
     if ip is None:
         return False
     YanAPI.yan_api_init(ip)
