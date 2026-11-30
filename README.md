@@ -15,7 +15,7 @@ Indicação por LED do botão do peito:
 
 ## Funcionamento
 
-1. Conecta ao robô em `ROBOT_IP`.
+1. Conecta ao robô em `ROBOT_IP`, fala **"HI GYS"** (também no display) e passa a procurar rostos.
 2. Em loop, chama `sync_do_face_recognition(type="quantity")` e conta os rostos retornados.
 3. Se a contagem for maior ou igual a `LIMIAR_ROSTOS` e o `COOLDOWN` tiver passado, executa `sync_play_motion(name="wave", direction="right")`.
 4. Se o botão de emergência for pressionado, para tudo e encerra;
@@ -53,7 +53,9 @@ Funções do `main.py`:
 | `DEBUG` | `False` | Imprime o retorno bruto da API |
 | `MENSAGEM` | `"Olá meu jovem!"` | Texto exibido no OLED e falado |
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
-| `OLED_MODELO` | `"SH1106"` | Controlador do OLED (`"SSD1306"` se a tela sair deslocada) |
+| `SAUDACAO_INICIAL` | `"HI GYS"` | Falada e exibida uma vez ao iniciar |
+| `TEMPO_LEITURA` | `3.0` s | Tempo esperando a câmera devolver a contagem de rostos |
+| `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
 | `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
 
@@ -71,3 +73,5 @@ python main.py
 ```
 
 Se o robô não acenar, defina `DEBUG = True` para ver o retorno da API e conferir o formato do JSON.
+
+**Teste do display** (no robô): `python3 oled.py --testar` mostra 4 variantes (SSD1306/SH1106, normal/girado), 4 s cada. Use a que aparecer nítida em `OLED_MODELO` e `OLED_GIRAR`.

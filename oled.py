@@ -4,8 +4,10 @@ Compativel com Python 3.5: usa apenas smbus2 e fonte bitmap 5x7 propria.
 O controlador pode ser SSD1306 ou SH1106; escolha em `modelo`.
 Ajuste a orientacao com `girar` se o texto aparecer de cabeca para baixo.
 """
+import time
 import unicodedata
 
+TENTATIVAS = 3
 LARGURA = 128
 ALTURA = 64
 PAGINAS = ALTURA // 8
@@ -109,7 +111,7 @@ def quebrar_linhas(texto, max_caracteres):
 
 
 class Oled(object):
-    def __init__(self, modelo="SH1106", endereco=0x3C, barramento=1, girar=False):
+    def __init__(self, modelo="SSD1306", endereco=0x3C, barramento=1, girar=False):
         self.modelo = modelo.upper()
         self.endereco = endereco
         self.barramento = barramento
@@ -159,20 +161,51 @@ class Oled(object):
 
     # --- acesso ao hardware (I2C) ---
 
-    def _comandos(self, bus, comandos):
-        for i in range(0, len(comandos), 16):
-            bus.write_i2c_block_data(self.endereco, CTRL_COMANDO, comandos[i:i + 16])
+    def _escrever(self, bus, controle, dados):
+        # O barramento e compartilhado com o robo: repete em caso de erro de I/O.
+        for tentativa in range(TENTATIVAS):
+            try:
+                bus.write_i2c_block_data(self.endereco, controle, dados)
+                return
+            except OSError:
+                if tentativa == TENTATIVAS - 1:
+                    raise
+                time.sleep(0.01)
 
-    def iniciar(self):
-        from smbus2 import SMBus
+    def _comandos(self, bus, comandos):
+        # Um byte de comando por transacao (byte de controle 0x00), exatamente
+        # como no diagnostico.py validado no robo.
+        for valor in comandos:
+            self._escrever_byte(bus, CTRL_COMANDO, valor)
+
+    def _escrever_byte(self, bus, controle, valor):
+        for tentativa in range(TENTATIVAS):
+            try:
+                bus.write_byte_data(self.endereco, controle, valor)
+                return
+            except OSError:
+                if tentativa == TENTATIVAS - 1:
+                    raise
+                time.sleep(0.01)
+
+    def _sequencia_inicial(self):
         sh1106 = self.modelo == "SH1106"
         comandos = [0xAE, 0xD5, 0x80, 0xA8, 0x3F, 0xD3, 0x00, 0x40]
-        comandos += [0xAD, 0x8B] if sh1106 else [0x8D, 0x14]
-        comandos += [0x20, 0x02]
+        if sh1106:
+            comandos += [0xAD, 0x8B]           # DC-DC interno ligado
+        else:
+            comandos += [0x8D, 0x14, 0x20, 0x02]   # charge pump ligada, modo de pagina
         comandos += [0xA0, 0xC0] if self.girar else [0xA1, 0xC8]
-        comandos += [0xDA, 0x12, 0x81, 0xCF, 0xD9, 0xF1, 0xDB, 0x40, 0xA4, 0xA6, 0xAF]
+        comandos += [0xDA, 0x12, 0x81, 0xCF, 0xD9, 0x22 if sh1106 else 0xF1,
+                     0xDB, 0x40, 0xA4, 0xA6, 0xAF]
+        return comandos
+
+    def iniciar(self):
+        """Inicializa o controlador. Levanta OSError se o OLED nao responder."""
+        from smbus2 import SMBus
         with SMBus(self.barramento) as bus:
-            self._comandos(bus, comandos)
+            self._comandos(bus, self._sequencia_inicial())
+        time.sleep(0.2)
         self.atualizar()
 
     def atualizar(self):
@@ -184,15 +217,41 @@ class Oled(object):
                                      0x10 | (deslocamento >> 4)])
                 linha = list(self.buffer[pagina * LARGURA:(pagina + 1) * LARGURA])
                 for i in range(0, LARGURA, 16):
-                    bus.write_i2c_block_data(self.endereco, CTRL_DADOS, linha[i:i + 16])
+                    self._escrever(bus, CTRL_DADOS, linha[i:i + 16])
 
     def apagar_tela(self):
         self.limpar()
         self.atualizar()
 
 
+def testar_variantes():
+    """Mostra o mesmo texto com cada combinacao de controlador/rotacao.
+
+    Anote qual rotulo aparece nitido e na orientacao certa e use-o em
+    OLED_MODELO / OLED_GIRAR no main.py.
+    """
+    variantes = [("SSD1306", False), ("SH1106", False),
+                 ("SSD1306", True), ("SH1106", True)]
+    for modelo, girar in variantes:
+        rotulo = "{} {}".format(modelo, "girado" if girar else "normal")
+        print("Mostrando: " + rotulo)
+        tela = Oled(modelo=modelo, girar=girar)
+        try:
+            tela.iniciar()
+            tela.escrever_centralizado(rotulo, escala=1)
+            tela.atualizar()
+        except OSError as erro:
+            print("  falhou: {}".format(erro))
+            continue
+        time.sleep(4)
+    print("Fim. Qual rotulo apareceu certo?")
+
+
 if __name__ == "__main__":
     import sys
-    tela = Oled()
-    tela.escrever_centralizado(" ".join(sys.argv[1:]) or "Olá meu jovem!")
-    print(tela.como_texto())
+    if "--testar" in sys.argv:
+        testar_variantes()
+    else:
+        tela = Oled()
+        tela.escrever_centralizado(" ".join(sys.argv[1:]) or "Olá meu jovem!")
+        print(tela.como_texto())

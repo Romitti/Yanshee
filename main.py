@@ -20,16 +20,20 @@ COOLDOWN = 5.0
 INTERVALO = 0.5
 VELOCIDADE = "normal"
 DEBUG = False
+TEMPO_LEITURA = 3.0      # segundos esperando a camera devolver a contagem de rostos
 
-MENSAGEM = "Olá meu jovem!"
+SAUDACAO_INICIAL = "HI GYS"   # falada (e mostrada no OLED) uma vez, ao iniciar
+MENSAGEM = "Olá meu jovem!"   # falada e mostrada ao reconhecer um rosto
 FALAR = True
-OLED_MODELO = "SH1106"   # troque para "SSD1306" se a tela sair deslocada ou com ruido
+OLED_MODELO = "SSD1306"  # troque para "SH1106" se a tela sair deslocada ou com ruido
+                         # (python3 oled.py --testar mostra as 4 variantes)
 OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
 
 USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): encerra o programa
 
 tela = None
 botao = None
+ultimo_aviso = None
 
 
 def com_seguranca(funcao):
@@ -61,28 +65,75 @@ def contar_rostos_em(dado):
     return total
 
 
+def avisar(mensagem):
+    """Imprime so quando a mensagem muda, para o terminal nao ficar cheio."""
+    global ultimo_aviso
+    if mensagem != ultimo_aviso:
+        print(mensagem)
+        ultimo_aviso = mensagem
+
+
+def quantidade_do_retorno(retorno):
+    """Extrai a quantidade de rostos de um retorno da API; None se for erro."""
+    if not isinstance(retorno, dict):
+        return None
+    if retorno.get("code", 0) not in (0, "0"):
+        avisar("Reconhecimento facial retornou erro: {}".format(retorno))
+        return None
+    return contar_rostos_em(retorno.get("data", retorno))
+
+
 def detectar_rostos():
+    """Inicia a tarefa de contagem de rostos e consulta o resultado ate o tempo limite.
+
+    Evita sync_do_face_recognition, que nao tem timeout e pode travar o programa.
+    """
     try:
-        retorno = YanAPI.sync_do_face_recognition(type="quantity")
+        if not hasattr(YanAPI, "get_visual_task_result"):
+            retorno = YanAPI.sync_do_face_recognition(type="quantity")
+            if DEBUG:
+                print(retorno)
+            return quantidade_do_retorno(retorno) or 0
+
+        inicio = YanAPI.start_face_recognition(type="quantity")
         if DEBUG:
-            print(retorno)
-        if not isinstance(retorno, dict) or retorno.get("code", 0) not in (0, "0"):
+            print("start:", inicio)
+        if isinstance(inicio, dict) and inicio.get("code", 0) not in (0, "0"):
+            # tarefa anterior ainda ativa: para e tenta de novo na proxima volta
+            avisar("Nao foi possivel iniciar o reconhecimento: {}".format(inicio))
+            YanAPI.stop_face_recognition(type="quantity")
             return 0
-        return contar_rostos_em(retorno.get("data", retorno))
-    except Exception:
+
+        limite = time.time() + TEMPO_LEITURA
+        while time.time() < limite and not emergencia_acionada():
+            retorno = YanAPI.get_visual_task_result(option="face", type="quantity")
+            if DEBUG:
+                print(retorno)
+            quantidade = quantidade_do_retorno(retorno)
+            if quantidade:
+                return quantidade
+            time.sleep(0.3)
         return 0
+    except Exception as erro:
+        avisar("Falha no reconhecimento facial: {!r}".format(erro))
+        return 0
+    finally:
+        com_seguranca(lambda: YanAPI.stop_face_recognition(type="quantity"))
 
 
 def iniciar_tela():
     global tela
     if Oled is None:
-        print("Modulo oled.py nao encontrado; seguindo sem display.")
+        print("Modulo oled.py nao encontrado (copie oled.py para a mesma pasta do main.py).")
         return
     try:
         tela = Oled(modelo=OLED_MODELO, girar=OLED_GIRAR)
         tela.iniciar()
+        print("OLED iniciado ({}).".format(OLED_MODELO))
     except Exception as erro:
-        print("OLED indisponivel: {}".format(erro))
+        print("OLED indisponivel: {!r}".format(erro))
+        print("Confira: python3 -c \"import smbus2\"; sudo i2cdetect -y 1 (deve mostrar 3c); "
+              "permissao em /dev/i2c-1; rodar no proprio robo.")
         tela = None
 
 
@@ -96,7 +147,13 @@ def escrever_na_tela(texto):
         else:
             tela.apagar_tela()
     except Exception as erro:
-        print("Falha ao escrever no OLED: {}".format(erro))
+        print("Falha ao escrever no OLED: {!r}".format(erro))
+
+
+def saudar():
+    escrever_na_tela(SAUDACAO_INICIAL)
+    print("Robo: {}".format(SAUDACAO_INICIAL))
+    com_seguranca(lambda: YanAPI.sync_do_tts(tts=SAUDACAO_INICIAL, interrupt=False))
 
 
 def acenar():
@@ -153,6 +210,8 @@ def main():
     iniciar_botao()
     ultimo_aceno = 0.0
     try:
+        saudar()
+        print("Procurando rostos...")
         while not emergencia_acionada():
             led("blue", "blink")
             if (detectar_rostos() >= LIMIAR_ROSTOS
