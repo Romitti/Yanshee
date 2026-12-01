@@ -22,12 +22,21 @@ Indicação por LED do botão do peito:
 4. Se o botão de emergência for pressionado, para tudo e encerra;
 5. Com `Ctrl+C`, para o reconhecimento, apaga o LED e volta o robô à pose inicial (`reset`).
 
+## Modo sombra
+
+Liga por voz (**"modo sombra"**) ou pela **CHAVE2** (GPIO7 no esquemático, **BCM 4**). Desliga dizendo **"parar"** ou apertando a CHAVE2 de novo.
+
+- **Cabeça:** o robô usa o *tracking* de rosto da YanAPI (`start_face_recognition(type="tracking")`) e acompanha o rosto sozinho.
+- **Braços:** ao ver um gesto de mão, executa `raise` (ambos os braços). Quando o gesto some, volta à pose `reset`.
+- Enquanto o modo está ativo, o aviso "Rosto/Mão detectada" fica pausado. O LED fica roxo e o OLED mostra "Modo Sombra".
+
+A voz depende do reconhecimento da YanAPI, que pode não entender português. Se não entender, use a CHAVE2. Com `DEBUG = True`, o terminal mostra o que o robô ouviu (`[voz] ouvi: ...`). As frases aceitas ficam em `FRASES_ATIVAR_SOMBRA` e `FRASES_SAIR_SOMBRA`.
 ## Estrutura
 
 Arquivos:
 
 - [main.py](main.py): programa principal;
-- [botao.py](botao.py): vigia o botão de emergência em uma thread (debounce de ~40 ms), por isso reage mesmo durante um movimento ou fala;
+- [botao.py](botao.py): vigia os botões (emergência e modo sombra) em uma thread (debounce de ~40 ms), por isso reage mesmo durante um movimento ou fala;
 - [oled.py](oled.py): driver do OLED 128x64 (I²C 0x3C) com fonte 5x7 e acentos, compatível com Python 3.5, só smbus2.
 
 Funções do `main.py`:
@@ -61,7 +70,7 @@ Funções do `main.py`:
 | `TEMPO_LEITURA` | `8.0` s | Tempo máximo esperando a câmera devolver o resultado |
 | `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
-| `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
+| `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |`r`n| `USAR_VOZ` | `True` | Ouve "modo sombra" / "parar" |`r`n| `USAR_BOTAO_SOMBRA` | `True` | CHAVE2 (BCM 4) liga/desliga o modo sombra |`r`n| `MOVIMENTO_BRACOS` | `("raise", "both")` | Movimento dos braços no modo sombra |
 
 ## Requisitos
 

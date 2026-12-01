@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 import asyncio
+import json
 import sys
 import threading
 import time
@@ -17,9 +18,10 @@ except ImportError:
     descobrir_ip = None
 
 try:
-    from botao import BotaoEmergencia
+    from botao import BotaoEmergencia, BotaoAlternar
 except ImportError:
     BotaoEmergencia = None
+    BotaoAlternar = None
 
 ROBOT_IP = "auto"   # "auto" testa 127.0.0.1 e os IPs do robo; ou use um IP fixo, ex.: "192.168.1.100"
 
@@ -44,9 +46,22 @@ OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
 
 USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): encerra o programa
 
+# Modo sombra: o robo acompanha o rosto (tracking) e levanta os bracos ao ver um gesto.
+FRASES_ATIVAR_SOMBRA = ("modo sombra", "shadow mode", "shadow", "sombra")
+FRASES_SAIR_SOMBRA = ("parar", "stop", "sair", "pare")
+USAR_VOZ = True                 # ouve o comando de voz em uma thread propria
+USAR_BOTAO_SOMBRA = True        # CHAVE2 (GPIO7 no esquematico = BCM 4): liga/desliga o modo sombra
+MENSAGEM_SOMBRA_ON = "Modo Sombra"
+MENSAGEM_SOMBRA_OFF = "Sombra desligado"
+MOVIMENTO_BRACOS = ("raise", "both")   # nome e direcao do movimento da YanAPI
+TEMPO_BRACOS = 4.0                     # segundos para o gesto "segurar" os bracos antes de baixar
+
 tela = None
 botao = None
+botao_sombra = None
 ultimo_aviso = None
+modo_sombra = threading.Event()   # ligado = modo sombra ativo
+parar_voz = threading.Event()
 
 
 def com_timeout(funcao, segundos, padrao=None):
@@ -212,8 +227,145 @@ def anunciar(mensagem, cor, acenar=False):
             name="wave", direction="right", speed=VELOCIDADE, repeat=1))
 
 
+def texto_do_retorno_de_voz(retorno):
+    """Texto reconhecido pela voz (data.intent.text); None se nao entendeu nada."""
+    if not isinstance(retorno, dict) or retorno.get("code", 0) not in (0, "0"):
+        return None
+    data = retorno.get("data")
+    if isinstance(data, (str, bytes)):
+        try:
+            data = json.loads(data.decode("utf-8") if isinstance(data, bytes) else data)
+        except ValueError:
+            return data.lower() if isinstance(data, str) else None
+    if not isinstance(data, dict):
+        return None
+    intencao = data.get("intent")
+    texto = intencao.get("text") if isinstance(intencao, dict) else data.get("text")
+    return texto.strip().lower() if isinstance(texto, str) and texto.strip() else None
+
+
+def comando_de_voz(texto):
+    """Traduz o texto ouvido em 'ligar', 'desligar' ou None."""
+    if not texto:
+        return None
+    if any(frase in texto for frase in FRASES_ATIVAR_SOMBRA):
+        return "ligar"
+    if any(frase in texto for frase in FRASES_SAIR_SOMBRA):
+        return "desligar"
+    return None
+
+
+def alternar_sombra(ligar=None):
+    """Liga, desliga (ou inverte, se ligar=None) o modo sombra."""
+    novo = (not modo_sombra.is_set()) if ligar is None else ligar
+    if novo == modo_sombra.is_set():
+        return
+    if novo:
+        modo_sombra.set()
+        print("MODO SOMBRA ligado")
+    else:
+        modo_sombra.clear()
+        print("MODO SOMBRA desligado")
+
+
+def vigiar_voz():
+    """Thread: fica ouvindo 'modo sombra' / 'parar'. Nao derruba o programa se a voz falhar."""
+    try:
+        asyncio.set_event_loop(asyncio.new_event_loop())
+    except Exception:
+        pass
+    falhas = 0
+    while not parar_voz.is_set():
+        try:
+            retorno = YanAPI.sync_do_voice_asr()
+        except Exception as erro:
+            falhas += 1
+            avisar("Reconhecimento de voz falhou: {!r}".format(erro))
+            if falhas >= 5:
+                avisar("Voz desativada; use a CHAVE2 para o modo sombra.")
+                return
+            time.sleep(2)
+            continue
+        falhas = 0
+        texto = texto_do_retorno_de_voz(retorno)
+        if DEBUG and texto:
+            print("[voz] ouvi: {}".format(texto))
+        acao = comando_de_voz(texto)
+        if acao == "ligar":
+            alternar_sombra(True)
+        elif acao == "desligar":
+            alternar_sombra(False)
+        time.sleep(0.2)
+
+
+def iniciar_voz():
+    if not USAR_VOZ:
+        return
+    thread = threading.Thread(target=vigiar_voz)
+    thread.daemon = True
+    thread.start()
+
+
+def iniciar_botao_sombra():
+    global botao_sombra
+    if not USAR_BOTAO_SOMBRA or BotaoAlternar is None:
+        return
+    try:
+        botao_sombra = BotaoAlternar(ao_pressionar=alternar_sombra)
+        botao_sombra.iniciar()
+    except Exception as erro:
+        print("Botao do modo sombra indisponivel: {}".format(erro))
+        botao_sombra = None
+
+
+def levantar_bracos():
+    com_seguranca(lambda: YanAPI.sync_play_motion(
+        name=MOVIMENTO_BRACOS[0], direction=MOVIMENTO_BRACOS[1],
+        speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
+
+
+def baixar_bracos():
+    com_seguranca(lambda: YanAPI.sync_play_motion(
+        name="reset", direction="both", speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
+
+
+def executar_modo_sombra():
+    """Roda enquanto o modo sombra estiver ligado.
+
+    Cabeca: o tracking de rosto da YanAPI acompanha o rosto sozinho.
+    Bracos: ao ver um gesto, levanta os bracos; sem gesto, baixa.
+    """
+    escrever_na_tela(MENSAGEM_SOMBRA_ON)
+    led("purple", "on")
+    com_seguranca(lambda: YanAPI.sync_do_tts(tts=MENSAGEM_SOMBRA_ON, interrupt=False), 10)
+    com_timeout(lambda: YanAPI.start_face_recognition(type="tracking"), TEMPO_LIMITE_API)
+    bracos_levantados = False
+    try:
+        while modo_sombra.is_set() and not emergencia_acionada():
+            gesto = detectar_mao()
+            if gesto and not bracos_levantados:
+                print("Sombra: gesto '{}' -> levantando os bracos".format(gesto))
+                levantar_bracos()
+                bracos_levantados = True
+            elif not gesto and bracos_levantados:
+                print("Sombra: sem gesto -> baixando os bracos")
+                baixar_bracos()
+                bracos_levantados = False
+            time.sleep(0.1)
+    finally:
+        com_timeout(lambda: YanAPI.stop_face_recognition(type="tracking"), TEMPO_LIMITE_API)
+        if bracos_levantados:
+            baixar_bracos()
+        led("blue", "blink")
+        escrever_na_tela(MENSAGEM_SOMBRA_OFF)
+
+
 def parar_tudo():
     """Interrompe movimento, fala e reconhecimento na hora."""
+    parar_voz.set()
+    modo_sombra.clear()
+    com_seguranca(lambda: YanAPI.stop_voice_asr())
+    com_seguranca(lambda: YanAPI.stop_face_recognition(type="tracking"))
     com_seguranca(lambda: YanAPI.stop_play_motion(name=""))
     com_seguranca(lambda: YanAPI.stop_voice_tts())
     com_seguranca(lambda: YanAPI.stop_face_recognition(type="quantity"))
@@ -267,11 +419,17 @@ def main():
         return
 
     iniciar_botao()
+    iniciar_botao_sombra()
     ultimo = {"rosto": 0.0, "mao": 0.0}   # horario do ultimo aviso de cada tipo
     try:
         saudar()
-        print("Procurando rostos e maos... (Ctrl+C ou botao de emergencia para parar)")
+        iniciar_voz()
+        print("Procurando rostos e maos... Diga 'modo sombra' ou aperte a CHAVE2. "
+              "(Ctrl+C ou CHAVE1 para parar)")
         while not emergencia_acionada():
+            if modo_sombra.is_set():
+                executar_modo_sombra()
+                continue
             led("blue", "blink")
             avisou = False
 
@@ -299,6 +457,8 @@ def main():
         parar_tudo()
         if botao is not None:
             botao.encerrar()
+        if botao_sombra is not None:
+            botao_sombra.encerrar()
         escrever_na_tela("PARADO" if emergencia else "")
         if emergencia:
             led("red", "on")
