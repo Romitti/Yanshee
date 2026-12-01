@@ -33,7 +33,9 @@ DEBUG = True             # mostra no terminal o que a camera devolve (so quando 
 TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de rostos
 TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
-SAUDACAO_INICIAL = "HI GYS"   # falada (e mostrada no OLED) uma vez, ao iniciar
+SAUDACAO_INICIAL = "HI GYS"   # mostrada no OLED uma vez, ao iniciar
+FALA_SAUDACAO = "Hi Gys!"     # o que o robo fala na saudacao
+SAUDACAO_ACENAR = True        # cumprimenta acenando enquanto fala
 MENSAGEM_ROSTO = "Rosto detectado"   # mostrada no OLED ao reconhecer um rosto
 MENSAGEM_MAO = "Mão detectada"       # mostrada no OLED ao reconhecer uma mao
 # O que o robo FALA pode ter grafia diferente da tela, para melhorar a pronuncia.
@@ -218,8 +220,14 @@ def escrever_na_tela(texto):
 
 def saudar():
     escrever_na_tela(SAUDACAO_INICIAL)
-    print("Robo: {}".format(SAUDACAO_INICIAL))
-    com_seguranca(lambda: YanAPI.sync_do_tts(tts=SAUDACAO_INICIAL, interrupt=False), 10)
+    print("Robo: {}".format(FALA_SAUDACAO))
+    if SAUDACAO_ACENAR:
+        # a fala comeca em segundo plano e o aceno (que bloqueia) acontece junto com ela
+        com_seguranca(lambda: YanAPI.start_voice_tts(tts=FALA_SAUDACAO, interrupt=False))
+        com_seguranca(lambda: YanAPI.sync_play_motion(
+            name="wave", direction="right", speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
+    else:
+        com_seguranca(lambda: YanAPI.sync_do_tts(tts=FALA_SAUDACAO, interrupt=False), 10)
     print("Saudacao concluida.")
 
 

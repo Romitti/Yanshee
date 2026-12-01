@@ -16,7 +16,7 @@ Indicação por LED do botão do peito:
 
 ## Funcionamento
 
-1. Conecta ao robô em `ROBOT_IP`, fala **"HI GYS"** (também no display) e passa a procurar rostos.
+1. Conecta ao robô em `ROBOT_IP`, mostra **"HI GYS"** no display, fala **"Hi Gys!"** e acena (cumprimento), e passa a procurar rostos. Constantes: `FALA_SAUDACAO`, `SAUDACAO_ACENAR`.
 2. Em loop, chama `sync_do_face_recognition(type="quantity")` (rostos) e `sync_do_gesture_recognition()` (mãos), cada uma com limite de tempo.
 3. Se houver ao menos `LIMIAR_ROSTOS` rostos, ou um gesto diferente de `none`, e o `COOLDOWN` do tipo tiver passado, mostra a mensagem no OLED e a fala.
 4. Se o botão de emergência for pressionado, para tudo e encerra;
