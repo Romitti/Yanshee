@@ -16,7 +16,7 @@ Indicação por LED do botão do peito:
 
 ## Funcionamento
 
-1. Conecta ao robô em `ROBOT_IP`, mostra **"HI GYS"** no display, fala **"Hi Gys!"** e acena (cumprimento), e passa a procurar rostos. Constantes: `FALA_SAUDACAO`, `SAUDACAO_ACENAR`.
+1. Conecta ao robô em `ROBOT_IP`, mostra **"Olá!"** no display, fala **"Olá!"** e acena (cumprimento), e passa a procurar rostos. Constantes: `FALA_SAUDACAO`, `SAUDACAO_ACENAR`.
 2. Em loop, chama `sync_do_face_recognition(type="quantity")` (rostos) e `sync_do_gesture_recognition()` (mãos), cada uma com limite de tempo.
 3. Se houver ao menos `LIMIAR_ROSTOS` rostos, ou um gesto diferente de `none`, e o `COOLDOWN` do tipo tiver passado, mostra a mensagem no OLED e a fala.
 4. Se o botão de emergência for pressionado, para tudo e encerra;
@@ -26,11 +26,11 @@ Indicação por LED do botão do peito:
 
 Liga por voz (**"modo sombra"**) ou pela **CHAVE2** (GPIO7 no esquemático, **BCM 4**). Desliga dizendo **"parar"** ou apertando a CHAVE2 de novo.
 
-- **Cabeça:** o robô usa o *tracking* de rosto da YanAPI (`start_face_recognition(type="tracking")`) e acompanha o rosto sozinho.
-- **Braços:** ao ver um gesto de mão, executa `raise` (ambos os braços). Quando o gesto some, volta à pose `reset`.`r`n- **Câmera:** ela atende uma tarefa de visão por vez. Por isso o robô **alterna**: segue o rosto por `SOMBRA_TEMPO_SEGUIR` s (2,5 s), pausa o tracking, lê o gesto e retoma. O gesto precisa estar à vista quando a leitura acontece. Para desligar a alternância, `SOMBRA_ALTERNAR = False`.`r`n- **Estabilidade:** com os braços erguidos, o gesto é relido a cada 0,5 s, e os braços só baixam após 3 leituras seguidas sem gesto (`SOMBRA_LEITURAS_PARA_BAIXAR`). Isso evita subir e descer quando a câmera falha uma leitura.`r`n- **Limite:** os braços sobem e descem por movimento pronto (`raise`/`reset`). Não copiam o ângulo do braço da pessoa.
+- **Só a cabeça:** o robô usa o *tracking* de rosto da YanAPI (`start_face_recognition(type="tracking")`) e acompanha o rosto sozinho. Os braços não se mexem.
 - Enquanto o modo está ativo, o aviso "Rosto/Mão detectada" fica pausado. O LED fica roxo e o OLED mostra "Modo Sombra".
 
 A voz depende do reconhecimento da YanAPI, que pode não entender português. Se não entender, use a CHAVE2. Com `DEBUG = True`, o terminal mostra o que o robô ouviu (`[voz] ouvi: ...`). As frases aceitas ficam em `FRASES_ATIVAR_SOMBRA` e `FRASES_SAIR_SOMBRA`.
+
 ## Estrutura
 
 Arquivos:
@@ -66,11 +66,19 @@ Funções do `main.py`:
 | `ACENAR_AO_DETECTAR_ROSTO` | `False` | Também acena ao ver um rosto |
 | `DETECTAR_MAO` | `True` | Liga o reconhecimento de mão (gestos da YanAPI) |
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
-| `SAUDACAO_INICIAL` | `"HI GYS"` | Falada e exibida uma vez ao iniciar |
+| `SAUDACAO_INICIAL` | `"Olá!"` | Exibida no OLED uma vez ao iniciar |
+| `FALA_SAUDACAO` | `"Olá!"` | Falada ao iniciar (com aceno, se `SAUDACAO_ACENAR`) |
 | `TEMPO_LEITURA` | `8.0` s | Tempo máximo esperando a câmera devolver o resultado |
 | `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
-| `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |`r`n| `USAR_VOZ` | `True` | Ouve "modo sombra" / "parar" |`r`n| `USAR_BOTAO_SOMBRA` | `True` | CHAVE2 (BCM 4) liga/desliga o modo sombra |`r`n| `SOMBRA_ALTERNAR` | `True` | Alterna tracking do rosto e leitura de gesto (a câmera faz uma tarefa por vez) |`r`n| `SOMBRA_TEMPO_SEGUIR` | `2.5` s | Tempo seguindo o rosto entre leituras de gesto |`r`n| `SOMBRA_TEMPO_SEGUIR_ERGUIDO` | `0.5` s | Tempo seguindo o rosto entre leituras, com os braços erguidos |`r`n| `SOMBRA_LEITURAS_PARA_BAIXAR` | `3` | Leituras seguidas sem gesto antes de baixar os braços |`r`n| `MOVIMENTO_BRACOS` | `("raise", "both")` | Movimento dos braços no modo sombra |
+| `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
+| `USAR_VOZ` | `True` | Ouve "modo sombra" / "parar" |
+| `USAR_BOTAO_SOMBRA` | `True` | CHAVE2 (BCM 4) liga/desliga o modo sombra |
+| `SOMBRA_ALTERNAR` | `True` | Alterna tracking do rosto e leitura de gesto (a câmera faz uma tarefa por vez) |
+| `SOMBRA_TEMPO_SEGUIR` | `2.5` s | Tempo seguindo o rosto entre leituras de gesto |
+| `SOMBRA_TEMPO_SEGUIR_ERGUIDO` | `0.5` s | Tempo seguindo o rosto entre leituras, com os braços erguidos |
+| `SOMBRA_LEITURAS_PARA_BAIXAR` | `3` | Leituras seguidas sem gesto antes de baixar os braços |
+| `MOVIMENTO_BRACOS` | `("raise", "both")` | Movimento dos braços no modo sombra |
 
 ## Requisitos
 

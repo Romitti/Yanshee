@@ -33,8 +33,8 @@ DEBUG = True             # mostra no terminal o que a camera devolve (so quando 
 TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de rostos
 TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
-SAUDACAO_INICIAL = "HI GYS"   # mostrada no OLED uma vez, ao iniciar
-FALA_SAUDACAO = "Hi Gys!"     # o que o robo fala na saudacao
+SAUDACAO_INICIAL = "Olá!"   # mostrada no OLED uma vez, ao iniciar
+FALA_SAUDACAO = "Olá!"     # o que o robo fala na saudacao
 SAUDACAO_ACENAR = True        # cumprimenta acenando enquanto fala
 MENSAGEM_ROSTO = "Rosto detectado"   # mostrada no OLED ao reconhecer um rosto
 MENSAGEM_MAO = "Mão detectada"       # mostrada no OLED ao reconhecer uma mao
@@ -52,7 +52,7 @@ OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
 
 USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): encerra o programa
 
-# Modo sombra: o robo acompanha o rosto (tracking) e levanta os bracos ao ver um gesto.
+# Modo sombra: o robo acompanha o rosto (tracking da YanAPI), so com a cabeca.
 FRASES_ATIVAR_SOMBRA = ("modo sombra", "shadow mode", "shadow", "sombra")
 FRASES_SAIR_SOMBRA = ("parar", "stop", "sair", "pare")
 USAR_VOZ = True                 # ouve o comando de voz em uma thread propria
@@ -60,12 +60,6 @@ USAR_BOTAO_SOMBRA = True        # CHAVE2 (GPIO7 no esquematico = BCM 4): liga/de
 MENSAGEM_SOMBRA_ON = "Modo Sombra"
 FALA_SOMBRA = "Modo Sombra"
 MENSAGEM_SOMBRA_OFF = "Sombra desligado"
-MOVIMENTO_BRACOS = ("raise", "both")   # nome e direcao do movimento da YanAPI
-SOMBRA_ALTERNAR = True       # a camera faz uma tarefa por vez: segue o rosto, pausa, le o gesto
-SOMBRA_TEMPO_SEGUIR = 2.5    # segundos seguindo o rosto entre uma leitura de gesto e outra
-SOMBRA_TEMPO_SEGUIR_ERGUIDO = 0.5     # idem, enquanto os bracos estao erguidos
-SOMBRA_LEITURAS_PARA_BAIXAR = 3       # leituras seguidas sem gesto antes de baixar os bracos
-
 tela = None
 botao = None
 botao_sombra = None
@@ -335,17 +329,6 @@ def iniciar_botao_sombra():
         botao_sombra = None
 
 
-def levantar_bracos():
-    com_seguranca(lambda: YanAPI.sync_play_motion(
-        name=MOVIMENTO_BRACOS[0], direction=MOVIMENTO_BRACOS[1],
-        speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
-
-
-def baixar_bracos():
-    com_seguranca(lambda: YanAPI.sync_play_motion(
-        name="reset", direction="both", speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
-
-
 def iniciar_seguimento():
     retorno = com_timeout(lambda: YanAPI.start_face_recognition(type="tracking"),
                           TEMPO_LIMITE_API)
@@ -363,77 +346,22 @@ def esperar_na_sombra(segundos):
         time.sleep(0.1)
 
 
-def ler_gesto_na_sombra():
-    """Le o gesto e mostra no terminal o que a camera devolveu (inclusive erros)."""
-    retorno = com_timeout(lambda: YanAPI.sync_do_gesture_recognition(), TEMPO_LEITURA)
-    if retorno is None:
-        avisar("Sombra: a leitura de gestos nao respondeu.")
-        com_timeout(lambda: YanAPI.stop_gesture_recognition(), TEMPO_LIMITE_API)
-        return None
-    if isinstance(retorno, dict) and retorno.get("code", 0) not in (0, "0"):
-        avisar("Sombra: a leitura de gestos retornou erro: {}".format(retorno))
-        return None
-    gesto = gesto_do_retorno(retorno)
-    avisar("Sombra: gesto lido = {}".format(gesto or "nenhum"))
-    return gesto
-
-
 def executar_modo_sombra():
     """Roda enquanto o modo sombra estiver ligado.
 
-    Cabeca: o tracking de rosto da YanAPI acompanha o rosto sozinho.
-    Bracos: ao ver um gesto, levanta os bracos; sem gesto, baixa.
-
-    A camera atende uma tarefa de visao por vez; com SOMBRA_ALTERNAR o robo segue o
-    rosto por SOMBRA_TEMPO_SEGUIR s, pausa o tracking para ler o gesto e retoma.
+    Cabeca: o tracking de rosto da YanAPI acompanha o rosto sozinho. Nao mexe nos bracos.
     """
     escrever_na_tela(MENSAGEM_SOMBRA_ON)
     led("purple", "on")
     com_seguranca(lambda: YanAPI.sync_do_tts(tts=FALA_SOMBRA, interrupt=False), 10)
-    bracos_levantados = False
-    leituras_sem_gesto = 0
     try:
         iniciar_seguimento()
         while modo_sombra.is_set() and not emergencia_acionada():
-            if SOMBRA_ALTERNAR:
-                # com os bracos erguidos, le o gesto com mais frequencia
-                esperar_na_sombra(SOMBRA_TEMPO_SEGUIR_ERGUIDO if bracos_levantados
-                                  else SOMBRA_TEMPO_SEGUIR)
-                if not modo_sombra.is_set() or emergencia_acionada():
-                    break
-                parar_seguimento()
-                gesto = ler_gesto_na_sombra()
-                com_timeout(lambda: YanAPI.stop_gesture_recognition(), TEMPO_LIMITE_API)
-            else:
-                gesto = ler_gesto_na_sombra()
-
-            if gesto:
-                leituras_sem_gesto = 0
-                if not bracos_levantados:
-                    print("Sombra: gesto '{}' -> levantando os bracos".format(gesto))
-                    levantar_bracos()
-                    bracos_levantados = True
-            elif bracos_levantados:
-                # uma leitura isolada sem gesto e comum (a camera falha as vezes):
-                # so baixa depois de varias seguidas, senao os bracos ficam subindo e descendo
-                leituras_sem_gesto += 1
-                if leituras_sem_gesto >= SOMBRA_LEITURAS_PARA_BAIXAR:
-                    print("Sombra: {} leituras sem gesto -> baixando os bracos".format(
-                        leituras_sem_gesto))
-                    baixar_bracos()
-                    bracos_levantados = False
-                    leituras_sem_gesto = 0
-
-            if SOMBRA_ALTERNAR and modo_sombra.is_set() and not emergencia_acionada():
-                iniciar_seguimento()
-            time.sleep(0.1)
+            esperar_na_sombra(1.0)
     finally:
         parar_seguimento()
-        if bracos_levantados:
-            baixar_bracos()
         led("blue", "blink")
         escrever_na_tela(MENSAGEM_SOMBRA_OFF)
-
 
 def parar_tudo():
     """Interrompe movimento, fala e reconhecimento na hora."""
