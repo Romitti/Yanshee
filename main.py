@@ -34,8 +34,12 @@ TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de ro
 TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
 SAUDACAO_INICIAL = "HI GYS"   # falada (e mostrada no OLED) uma vez, ao iniciar
-MENSAGEM_ROSTO = "Rosto detectado"   # falada e mostrada ao reconhecer um rosto
-MENSAGEM_MAO = "Mão detectada"       # falada e mostrada ao reconhecer uma mao
+MENSAGEM_ROSTO = "Rosto detectado"   # mostrada no OLED ao reconhecer um rosto
+MENSAGEM_MAO = "Mão detectada"       # mostrada no OLED ao reconhecer uma mao
+# O que o robo FALA pode ter grafia diferente da tela, para melhorar a pronuncia.
+# Teste as opcoes com: python3 diagnostico_fala.py
+FALA_ROSTO = "Rosto detectado"
+FALA_MAO = "Mão detectado"
 FALAR = True
 ACENAR_AO_DETECTAR_ROSTO = False     # True: alem de falar, acena ao ver um rosto
 DETECTAR_MAO = True
@@ -52,9 +56,11 @@ FRASES_SAIR_SOMBRA = ("parar", "stop", "sair", "pare")
 USAR_VOZ = True                 # ouve o comando de voz em uma thread propria
 USAR_BOTAO_SOMBRA = True        # CHAVE2 (GPIO7 no esquematico = BCM 4): liga/desliga o modo sombra
 MENSAGEM_SOMBRA_ON = "Modo Sombra"
+FALA_SOMBRA = "Modo Sombra"
 MENSAGEM_SOMBRA_OFF = "Sombra desligado"
 MOVIMENTO_BRACOS = ("raise", "both")   # nome e direcao do movimento da YanAPI
-TEMPO_BRACOS = 4.0                     # segundos para o gesto "segurar" os bracos antes de baixar
+SOMBRA_ALTERNAR = True       # a camera faz uma tarefa por vez: segue o rosto, pausa, le o gesto
+SOMBRA_TEMPO_SEGUIR = 2.5    # segundos seguindo o rosto entre uma leitura de gesto e outra
 
 tela = None
 botao = None
@@ -215,13 +221,14 @@ def saudar():
     print("Saudacao concluida.")
 
 
-def anunciar(mensagem, cor, acenar=False):
-    """Mostra a mensagem no OLED, fala e (opcionalmente) acena."""
+def anunciar(mensagem, cor, acenar=False, fala=None):
+    """Mostra a mensagem no OLED, fala (com grafia propria, se houver) e opcionalmente acena."""
     led(cor, "on")
     escrever_na_tela(mensagem)
     if FALAR:
-        print("Robo: {}".format(mensagem))
-        com_seguranca(lambda: YanAPI.sync_do_tts(tts=mensagem, interrupt=False), 10)
+        texto_falado = fala or mensagem
+        print("Robo: {}".format(texto_falado))
+        com_seguranca(lambda: YanAPI.sync_do_tts(tts=texto_falado, interrupt=False), 10)
     if acenar:
         com_seguranca(lambda: YanAPI.sync_play_motion(
             name="wave", direction="right", speed=VELOCIDADE, repeat=1))
@@ -329,20 +336,64 @@ def baixar_bracos():
         name="reset", direction="both", speed=VELOCIDADE, repeat=1), TEMPO_LIMITE_API)
 
 
+def iniciar_seguimento():
+    retorno = com_timeout(lambda: YanAPI.start_face_recognition(type="tracking"),
+                          TEMPO_LIMITE_API)
+    depurar("tracking start", retorno)
+
+
+def parar_seguimento():
+    com_timeout(lambda: YanAPI.stop_face_recognition(type="tracking"), TEMPO_LIMITE_API)
+
+
+def esperar_na_sombra(segundos):
+    """Espera ate `segundos`, mas sai antes se o modo sombra for desligado ou houver emergencia."""
+    fim = time.time() + segundos
+    while time.time() < fim and modo_sombra.is_set() and not emergencia_acionada():
+        time.sleep(0.1)
+
+
+def ler_gesto_na_sombra():
+    """Le o gesto e mostra no terminal o que a camera devolveu (inclusive erros)."""
+    retorno = com_timeout(lambda: YanAPI.sync_do_gesture_recognition(), TEMPO_LEITURA)
+    if retorno is None:
+        avisar("Sombra: a leitura de gestos nao respondeu.")
+        com_timeout(lambda: YanAPI.stop_gesture_recognition(), TEMPO_LIMITE_API)
+        return None
+    if isinstance(retorno, dict) and retorno.get("code", 0) not in (0, "0"):
+        avisar("Sombra: a leitura de gestos retornou erro: {}".format(retorno))
+        return None
+    gesto = gesto_do_retorno(retorno)
+    avisar("Sombra: gesto lido = {}".format(gesto or "nenhum"))
+    return gesto
+
+
 def executar_modo_sombra():
     """Roda enquanto o modo sombra estiver ligado.
 
     Cabeca: o tracking de rosto da YanAPI acompanha o rosto sozinho.
     Bracos: ao ver um gesto, levanta os bracos; sem gesto, baixa.
+
+    A camera atende uma tarefa de visao por vez; com SOMBRA_ALTERNAR o robo segue o
+    rosto por SOMBRA_TEMPO_SEGUIR s, pausa o tracking para ler o gesto e retoma.
     """
     escrever_na_tela(MENSAGEM_SOMBRA_ON)
     led("purple", "on")
-    com_seguranca(lambda: YanAPI.sync_do_tts(tts=MENSAGEM_SOMBRA_ON, interrupt=False), 10)
-    com_timeout(lambda: YanAPI.start_face_recognition(type="tracking"), TEMPO_LIMITE_API)
+    com_seguranca(lambda: YanAPI.sync_do_tts(tts=FALA_SOMBRA, interrupt=False), 10)
     bracos_levantados = False
     try:
+        iniciar_seguimento()
         while modo_sombra.is_set() and not emergencia_acionada():
-            gesto = detectar_mao()
+            if SOMBRA_ALTERNAR:
+                esperar_na_sombra(SOMBRA_TEMPO_SEGUIR)
+                if not modo_sombra.is_set() or emergencia_acionada():
+                    break
+                parar_seguimento()
+                gesto = ler_gesto_na_sombra()
+                com_timeout(lambda: YanAPI.stop_gesture_recognition(), TEMPO_LIMITE_API)
+            else:
+                gesto = ler_gesto_na_sombra()
+
             if gesto and not bracos_levantados:
                 print("Sombra: gesto '{}' -> levantando os bracos".format(gesto))
                 levantar_bracos()
@@ -351,9 +402,12 @@ def executar_modo_sombra():
                 print("Sombra: sem gesto -> baixando os bracos")
                 baixar_bracos()
                 bracos_levantados = False
+
+            if SOMBRA_ALTERNAR and modo_sombra.is_set() and not emergencia_acionada():
+                iniciar_seguimento()
             time.sleep(0.1)
     finally:
-        com_timeout(lambda: YanAPI.stop_face_recognition(type="tracking"), TEMPO_LIMITE_API)
+        parar_seguimento()
         if bracos_levantados:
             baixar_bracos()
         led("blue", "blink")
@@ -436,7 +490,7 @@ def main():
             if detectar_rostos() >= LIMIAR_ROSTOS and not emergencia_acionada():
                 if time.time() - ultimo["rosto"] >= COOLDOWN:
                     print("Rosto detectado!")
-                    anunciar(MENSAGEM_ROSTO, "green", ACENAR_AO_DETECTAR_ROSTO)
+                    anunciar(MENSAGEM_ROSTO, "green", ACENAR_AO_DETECTAR_ROSTO, FALA_ROSTO)
                     ultimo["rosto"] = time.time()
                     avisou = True
 
@@ -444,7 +498,7 @@ def main():
                 gesto = detectar_mao()
                 if gesto and time.time() - ultimo["mao"] >= COOLDOWN:
                     print("Mao detectada! (gesto: {})".format(gesto))
-                    anunciar(MENSAGEM_MAO, "yellow")
+                    anunciar(MENSAGEM_MAO, "yellow", fala=FALA_MAO)
                     ultimo["mao"] = time.time()
                     avisou = True
 
