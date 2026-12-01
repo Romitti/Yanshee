@@ -39,7 +39,7 @@ MENSAGEM_MAO = "Mão detectada"       # mostrada no OLED ao reconhecer uma mao
 # O que o robo FALA pode ter grafia diferente da tela, para melhorar a pronuncia.
 # Teste as opcoes com: python3 diagnostico_fala.py
 FALA_ROSTO = "Rosto detectado"
-FALA_MAO = "Mão detectado"
+FALA_MAO = "Mau detectada"   # "Mão" saia como "Emo"; "mau" soa como [maw], sem a nasal
 FALAR = True
 ACENAR_AO_DETECTAR_ROSTO = False     # True: alem de falar, acena ao ver um rosto
 DETECTAR_MAO = True
@@ -61,6 +61,8 @@ MENSAGEM_SOMBRA_OFF = "Sombra desligado"
 MOVIMENTO_BRACOS = ("raise", "both")   # nome e direcao do movimento da YanAPI
 SOMBRA_ALTERNAR = True       # a camera faz uma tarefa por vez: segue o rosto, pausa, le o gesto
 SOMBRA_TEMPO_SEGUIR = 2.5    # segundos seguindo o rosto entre uma leitura de gesto e outra
+SOMBRA_TEMPO_SEGUIR_ERGUIDO = 0.5     # idem, enquanto os bracos estao erguidos
+SOMBRA_LEITURAS_PARA_BAIXAR = 3       # leituras seguidas sem gesto antes de baixar os bracos
 
 tela = None
 botao = None
@@ -381,11 +383,14 @@ def executar_modo_sombra():
     led("purple", "on")
     com_seguranca(lambda: YanAPI.sync_do_tts(tts=FALA_SOMBRA, interrupt=False), 10)
     bracos_levantados = False
+    leituras_sem_gesto = 0
     try:
         iniciar_seguimento()
         while modo_sombra.is_set() and not emergencia_acionada():
             if SOMBRA_ALTERNAR:
-                esperar_na_sombra(SOMBRA_TEMPO_SEGUIR)
+                # com os bracos erguidos, le o gesto com mais frequencia
+                esperar_na_sombra(SOMBRA_TEMPO_SEGUIR_ERGUIDO if bracos_levantados
+                                  else SOMBRA_TEMPO_SEGUIR)
                 if not modo_sombra.is_set() or emergencia_acionada():
                     break
                 parar_seguimento()
@@ -394,14 +399,22 @@ def executar_modo_sombra():
             else:
                 gesto = ler_gesto_na_sombra()
 
-            if gesto and not bracos_levantados:
-                print("Sombra: gesto '{}' -> levantando os bracos".format(gesto))
-                levantar_bracos()
-                bracos_levantados = True
-            elif not gesto and bracos_levantados:
-                print("Sombra: sem gesto -> baixando os bracos")
-                baixar_bracos()
-                bracos_levantados = False
+            if gesto:
+                leituras_sem_gesto = 0
+                if not bracos_levantados:
+                    print("Sombra: gesto '{}' -> levantando os bracos".format(gesto))
+                    levantar_bracos()
+                    bracos_levantados = True
+            elif bracos_levantados:
+                # uma leitura isolada sem gesto e comum (a camera falha as vezes):
+                # so baixa depois de varias seguidas, senao os bracos ficam subindo e descendo
+                leituras_sem_gesto += 1
+                if leituras_sem_gesto >= SOMBRA_LEITURAS_PARA_BAIXAR:
+                    print("Sombra: {} leituras sem gesto -> baixando os bracos".format(
+                        leituras_sem_gesto))
+                    baixar_bracos()
+                    bracos_levantados = False
+                    leituras_sem_gesto = 0
 
             if SOMBRA_ALTERNAR and modo_sombra.is_set() and not emergencia_acionada():
                 iniciar_seguimento()

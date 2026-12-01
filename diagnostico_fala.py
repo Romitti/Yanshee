@@ -14,8 +14,8 @@ import YanAPI
 from conexao import descobrir_ip
 
 OPCOES = [
-    ("MAO", ["Mão detectado", "Mão detectada", "Mao detectada", "Mãu detectada",
-             "Mao detectado", "Mão! detectada", "Uma mão foi detectada"]),
+    ("MAO", ["Mau detectada", "Maum detectada", "Maung detectada", "Mao detectada",
+             "Mawn detectada", "Mão detectada", "Mãos detectadas", "Aqui, uma mão"]),
     ("ROSTO", ["Rosto detectado", "Rosto detectado.", "Rrosto detectado",
                "Um rosto foi detectado"]),
     ("SOMBRA", ["Modo Sombra", "Modo sombra", "Módo sombra", "Modo sombra ativado"]),
