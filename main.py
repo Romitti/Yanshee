@@ -4,6 +4,7 @@ import json
 import sys
 import threading
 import time
+import unicodedata
 
 import YanAPI
 
@@ -53,7 +54,7 @@ OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
 USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): para tudo; apertar de novo retoma
 
 # Modo sombra: o robo acompanha o rosto (tracking da YanAPI), so com a cabeca.
-FRASES_ATIVAR_SOMBRA = ("modo sombra", "shadow mode", "shadow", "sombra")
+FRASES_ATIVAR_SOMBRA = ("sombra", "ombra", "shadow")   # basta dizer "sombra"
 FRASES_SAIR_SOMBRA = ("parar", "stop", "sair", "pare")
 USAR_VOZ = True                 # ouve o comando de voz em uma thread propria
 USAR_BOTAO_SOMBRA = True        # CHAVE2 (GPIO7 no esquematico = BCM 4): liga/desliga o modo sombra
@@ -256,10 +257,18 @@ def texto_do_retorno_de_voz(retorno):
     return texto.strip().lower() if isinstance(texto, str) and texto.strip() else None
 
 
+def normalizar_texto(texto):
+    """Minusculas, sem acentos nem pontuacao, para comparar com as frases de comando."""
+    sem_acento = unicodedata.normalize("NFD", texto.lower())
+    sem_acento = "".join(c for c in sem_acento if unicodedata.category(c) != "Mn")
+    return "".join(c if c.isalnum() else " " for c in sem_acento)
+
+
 def comando_de_voz(texto):
     """Traduz o texto ouvido em 'ligar', 'desligar' ou None."""
     if not texto:
         return None
+    texto = normalizar_texto(texto)
     if any(frase in texto for frase in FRASES_ATIVAR_SOMBRA):
         return "ligar"
     if any(frase in texto for frase in FRASES_SAIR_SOMBRA):

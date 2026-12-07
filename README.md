@@ -24,7 +24,7 @@ Indicação por LED do botão do peito:
 
 ## Modo sombra
 
-Liga por voz (**"modo sombra"**) ou pela **CHAVE2** (GPIO7 no esquemático, **BCM 4**). Desliga dizendo **"parar"** ou apertando a CHAVE2 de novo.
+Liga por voz (basta dizer **"sombra"**) ou pela **CHAVE2** (GPIO7 no esquemático, **BCM 4**). Desliga dizendo **"parar"** ou apertando a CHAVE2 de novo.
 
 - **Só a cabeça:** o robô usa o *tracking* de rosto da YanAPI (`start_face_recognition(type="tracking")`) e acompanha o rosto sozinho. Os braços não se mexem.
 - Enquanto o modo está ativo, o aviso "Rosto/Mão detectada" fica pausado. O LED fica roxo e o OLED mostra "Modo Sombra".
@@ -72,7 +72,7 @@ Funções do `main.py`:
 | `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
 | `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |
-| `USAR_VOZ` | `True` | Ouve "modo sombra" / "parar" |
+| `USAR_VOZ` | `True` | Ouve "sombra" / "parar" |
 | `USAR_BOTAO_SOMBRA` | `True` | CHAVE2 (BCM 4) liga/desliga o modo sombra |
 | `SOMBRA_ALTERNAR` | `True` | Alterna tracking do rosto e leitura de gesto (a câmera faz uma tarefa por vez) |
 | `SOMBRA_TEMPO_SEGUIR` | `2.5` s | Tempo seguindo o rosto entre leituras de gesto |
