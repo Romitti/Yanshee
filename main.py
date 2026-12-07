@@ -50,7 +50,7 @@ OLED_MODELO = "SSD1306"  # troque para "SH1106" se a tela sair deslocada ou com 
                          # (python3 oled.py --testar mostra as 4 variantes)
 OLED_GIRAR = False       # True se o texto aparecer de cabeca para baixo
 
-USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): encerra o programa
+USAR_BOTAO_EMERGENCIA = True   # CHAVE1 (GPIO21 no esquematico = BCM 5): para tudo; apertar de novo retoma
 
 # Modo sombra: o robo acompanha o rosto (tracking da YanAPI), so com a cabeca.
 FRASES_ATIVAR_SOMBRA = ("modo sombra", "shadow mode", "shadow", "sombra")
@@ -66,6 +66,7 @@ botao_sombra = None
 ultimo_aviso = None
 modo_sombra = threading.Event()   # ligado = modo sombra ativo
 parar_voz = threading.Event()
+thread_voz = None
 
 
 def com_timeout(funcao, segundos, padrao=None):
@@ -310,11 +311,15 @@ def vigiar_voz():
 
 
 def iniciar_voz():
+    global thread_voz
     if not USAR_VOZ:
         return
-    thread = threading.Thread(target=vigiar_voz)
-    thread.daemon = True
-    thread.start()
+    parar_voz.clear()
+    if thread_voz is not None and thread_voz.is_alive():
+        return   # a thread antiga ainda nao notou a parada e segue valendo
+    thread_voz = threading.Thread(target=vigiar_voz)
+    thread_voz.daemon = True
+    thread_voz.start()
 
 
 def iniciar_botao_sombra():
@@ -380,6 +385,14 @@ def ao_pressionar_emergencia():
     print("PARADA DE EMERGENCIA acionada!")
     parar_tudo()
     led("red", "blink")
+    escrever_na_tela("PARADO")
+
+
+def ao_retomar_emergencia():
+    print("Retomando apos a parada de emergencia.")
+    escrever_na_tela("")
+    led("blue", "blink")
+    iniciar_voz()
 
 
 def iniciar_botao():
@@ -390,7 +403,8 @@ def iniciar_botao():
         print("Modulo botao.py nao encontrado; seguindo sem botao de emergencia.")
         return
     try:
-        botao = BotaoEmergencia(ao_pressionar=ao_pressionar_emergencia)
+        botao = BotaoEmergencia(ao_pressionar=ao_pressionar_emergencia,
+                                ao_retomar=ao_retomar_emergencia)
         botao.iniciar()
     except Exception as erro:
         print("Botao de emergencia indisponivel: {}".format(erro))
@@ -428,8 +442,11 @@ def main():
         saudar()
         iniciar_voz()
         print("Procurando rostos e maos... Diga 'modo sombra' ou aperte a CHAVE2. "
-              "(Ctrl+C ou CHAVE1 para parar)")
-        while not emergencia_acionada():
+              "(CHAVE1 para parar/retomar, Ctrl+C para sair)")
+        while True:
+            if emergencia_acionada():
+                time.sleep(0.1)   # parado: espera a CHAVE1 ser apertada de novo
+                continue
             if modo_sombra.is_set():
                 executar_modo_sombra()
                 continue

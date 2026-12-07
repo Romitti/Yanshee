@@ -15,9 +15,17 @@ LEITURAS_PARA_CONFIRMAR = 2   # ~40 ms em LOW: debounce
 
 
 class BotaoEmergencia(object):
-    def __init__(self, ao_pressionar=None, pino=PINO_BCM):
+    """CHAVE1: alterna entre parado e funcionando a cada aperto.
+
+    `acionado` fica ligado enquanto o robo esta parado. No primeiro aperto
+    liga `acionado` e chama ao_pressionar; no seguinte chama ao_retomar e
+    desliga `acionado`.
+    """
+
+    def __init__(self, ao_pressionar=None, pino=PINO_BCM, ao_retomar=None):
         self.pino = pino
         self.ao_pressionar = ao_pressionar
+        self.ao_retomar = ao_retomar
         self.acionado = threading.Event()
         self._encerrar = threading.Event()
         self._thread = None
@@ -34,22 +42,34 @@ class BotaoEmergencia(object):
 
     def _vigiar(self):
         consecutivas = 0
+        liberado = True   # so alterna de novo depois de soltar o botao
         while not self._encerrar.is_set():
             try:
                 pressionado = self._gpio.input(self.pino) == self._gpio.LOW
             except Exception:
                 return
-            consecutivas = consecutivas + 1 if pressionado else 0
-            if consecutivas >= LEITURAS_PARA_CONFIRMAR:
-                self.acionado.set()
-                if self.ao_pressionar:
-                    try:
-                        self.ao_pressionar()
-                    except Exception:
-                        pass
-                return
+            if pressionado:
+                consecutivas += 1
+            else:
+                consecutivas = 0
+                liberado = True
+            if consecutivas >= LEITURAS_PARA_CONFIRMAR and liberado:
+                liberado = False
+                self._alternar()
             time.sleep(INTERVALO)
 
+    def _alternar(self):
+        if self.acionado.is_set():
+            self.acionado.clear()
+            acao = self.ao_retomar
+        else:
+            self.acionado.set()
+            acao = self.ao_pressionar
+        if acao:
+            try:
+                acao()
+            except Exception:
+                pass
     def encerrar(self):
         self._encerrar.set()
         if self._thread is not None:

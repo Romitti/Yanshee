@@ -6,7 +6,7 @@ Projeto final da disciplina de **Robótica Humanoide e Inteligência Artificial*
 
 O robô humanoide Yanshee (API **YanAPI**) fica monitorando o ambiente pela câmera. Ao ver um **rosto**, fala e escreve **"Rosto detectado"**; ao reconhecer uma **mão** (gesto da YanAPI), fala e escreve **"Mão detectada"**. A fala sai pelo robô e o texto aparece no display OLED da Yanshee Expansion Board. O aceno é opcional (`ACENAR_AO_DETECTAR_ROSTO`).
 
-**Parada de emergência:** o botão CHAVE1 da placa (GPIO21 no esquemático, **BCM 5** no Python) interrompe movimento, fala e reconhecimento na hora e encerra o programa. O LED fica vermelho e o display mostra "PARADO". O robô não volta à pose inicial, para não fazer outro movimento.
+**Parada de emergência:** o botão CHAVE1 da placa (GPIO21 no esquemático, **BCM 5** no Python) interrompe movimento, fala e reconhecimento na hora. O LED fica vermelho e o display mostra "PARADO". Pressionar CHAVE1 de novo retoma o funcionamento normal. O robô não volta à pose inicial, para não fazer outro movimento.
 
 Indicação por LED do botão do peito:
 
@@ -19,7 +19,7 @@ Indicação por LED do botão do peito:
 1. Conecta ao robô em `ROBOT_IP`, mostra **"Olá!"** no display, fala **"Olá!"** e acena (cumprimento), e passa a procurar rostos. Constantes: `FALA_SAUDACAO`, `SAUDACAO_ACENAR`.
 2. Em loop, chama `sync_do_face_recognition(type="quantity")` (rostos) e `sync_do_gesture_recognition()` (mãos), cada uma com limite de tempo.
 3. Se houver ao menos `LIMIAR_ROSTOS` rostos, ou um gesto diferente de `none`, e o `COOLDOWN` do tipo tiver passado, mostra a mensagem no OLED e a fala.
-4. Se o botão de emergência for pressionado, para tudo e encerra;
+4. Se o botão de emergência for pressionado, para tudo e fica em espera; apertar de novo retoma;
 5. Com `Ctrl+C`, para o reconhecimento, apaga o LED e volta o robô à pose inicial (`reset`).
 
 ## Modo sombra
