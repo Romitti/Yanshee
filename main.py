@@ -45,6 +45,12 @@ FALA_ROSTO = "Rosto detectado"
 FALA_MAO = "Mau detectada"   # "Mão" saia como "Emo"; "mau" soa como [maw], sem a nasal
 FALAR = True
 ACENAR_AO_DETECTAR_ROSTO = False     # True: alem de falar, acena ao ver um rosto
+GIRAR_CABECA_AO_VER_ROSTO = True     # ao ver um rosto, vira a cabeca para um lado e para o outro
+CABECA_VOLTAS = 2                    # quantas vezes vai e volta (direita-esquerda)
+CABECA_CENTRO = 90                   # NeckLR: 90 = centro (faixa segura 45-135)
+CABECA_AMPLITUDE = 35                # graus para cada lado a partir do centro
+CABECA_TEMPO = 700                   # ms de cada giro
+LEVANTAR_BRACOS_AO_VER_MAO = True    # ao ver uma mao: levanta/abaixa o esquerdo e depois o direito
 DETECTAR_MAO = True
 GESTOS_SEM_MAO = ("", "none")        # retornos da API que significam "nenhuma mao"
 OLED_MODELO = "SSD1306"  # troque para "SH1106" se a tela sair deslocada ou com ruido
@@ -238,6 +244,35 @@ def anunciar(mensagem, cor, acenar=False, fala=None):
     if acenar:
         com_seguranca(lambda: YanAPI.sync_play_motion(
             name="wave", direction="right", speed=VELOCIDADE, repeat=1))
+
+
+def girar_cabeca():
+    """Vira a cabeca para a direita e a esquerda CABECA_VOLTAS vezes e volta ao centro."""
+    def virar(angulo):
+        if not emergencia_acionada():
+            com_seguranca(lambda: YanAPI.sync_set_servo_rotate(
+                angles={"NeckLR": angulo}, runtime=CABECA_TEMPO))
+
+    try:
+        for _ in range(CABECA_VOLTAS):
+            virar(CABECA_CENTRO + CABECA_AMPLITUDE)
+            virar(CABECA_CENTRO - CABECA_AMPLITUDE)
+    finally:
+        com_seguranca(lambda: YanAPI.sync_set_servo_rotate(
+            angles={"NeckLR": CABECA_CENTRO}, runtime=CABECA_TEMPO))
+
+
+def levantar_bracos_alternados():
+    """Levanta e abaixa o braco esquerdo, depois o direito."""
+    for lado in ("left", "right"):
+        if emergencia_acionada():
+            return
+        com_seguranca(lambda: YanAPI.sync_play_motion(
+            name="raise", direction=lado, speed=VELOCIDADE, repeat=1))
+        if emergencia_acionada():
+            return
+        com_seguranca(lambda: YanAPI.sync_play_motion(
+            name="reset", direction="both", speed=VELOCIDADE, repeat=1))
 
 
 def texto_do_retorno_de_voz(retorno):
@@ -466,7 +501,9 @@ def main():
                 if time.time() - ultimo["rosto"] >= COOLDOWN:
                     print("Rosto detectado!")
                     anunciar(MENSAGEM_ROSTO, "green", ACENAR_AO_DETECTAR_ROSTO, FALA_ROSTO)
-                    ultimo["rosto"] = time.time()
+                    if GIRAR_CABECA_AO_VER_ROSTO:
+                        girar_cabeca()
+                    ultimo["rosto"] = time.time()   # conta depois do giro: o cooldown comeca ao terminar
                     avisou = True
 
             if DETECTAR_MAO and not emergencia_acionada():
@@ -474,6 +511,8 @@ def main():
                 if gesto and time.time() - ultimo["mao"] >= COOLDOWN:
                     print("Mao detectada! (gesto: {})".format(gesto))
                     anunciar(MENSAGEM_MAO, "yellow", fala=FALA_MAO)
+                    if LEVANTAR_BRACOS_AO_VER_MAO:
+                        levantar_bracos_alternados()
                     ultimo["mao"] = time.time()
                     avisou = True
 

@@ -64,6 +64,9 @@ Funções do `main.py`:
 | `MENSAGEM_ROSTO` | `"Rosto detectado"` | Falada e exibida no OLED ao reconhecer um rosto |
 | `MENSAGEM_MAO` | `"Mão detectada"` | Falada e exibida no OLED ao reconhecer uma mão |
 | `ACENAR_AO_DETECTAR_ROSTO` | `False` | Também acena ao ver um rosto |
+| `GIRAR_CABECA_AO_VER_ROSTO` | `True` | Ao ver um rosto, gira a cabeça para a direita e a esquerda e volta a detectar |
+| `CABECA_VOLTAS` / `CABECA_AMPLITUDE` / `CABECA_TEMPO` | `2` / `35`° / `700` ms | Quantas idas e vindas, quanto gira para cada lado (centro 90, faixa 45-135) e a duração de cada giro |
+| `LEVANTAR_BRACOS_AO_VER_MAO` | `True` | Ao ver uma mão, levanta e abaixa o braço esquerdo, depois o direito, e volta a detectar |
 | `DETECTAR_MAO` | `True` | Liga o reconhecimento de mão (gestos da YanAPI) |
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
 | `SAUDACAO_INICIAL` | `"Olá!"` | Exibida no OLED uma vez ao iniciar |
