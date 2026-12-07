@@ -68,7 +68,7 @@ Funções do `main.py`:
 | `FALAR` | `True` | Fala a mensagem pelo TTS |
 | `SAUDACAO_INICIAL` | `"Olá!"` | Exibida no OLED uma vez ao iniciar |
 | `FALA_SAUDACAO` | `"Olá!"` | Falada ao iniciar (com aceno, se `SAUDACAO_ACENAR`) |
-| `TEMPO_LEITURA` | `8.0` s | Tempo máximo esperando a câmera devolver o resultado |
+| `TEMPO_LEITURA` | `2.0` s | Tempo máximo esperando a câmera devolver o resultado |
 | `OLED_MODELO` | `"SSD1306"` | Controlador do OLED (`"SH1106"` se a tela sair deslocada ou em branco) |
 | `OLED_GIRAR` | `False` | Gira a imagem 180° |
 | `USAR_BOTAO_EMERGENCIA` | `True` | Ativa o botão de parada (CHAVE1, BCM 5) |

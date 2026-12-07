@@ -30,7 +30,7 @@ COOLDOWN = 5.0
 INTERVALO = 0.5
 VELOCIDADE = "normal"
 DEBUG = True             # mostra no terminal o que a camera devolve (so quando muda)
-TEMPO_LEITURA = 8.0      # segundos esperando a camera devolver a contagem de rostos
+TEMPO_LEITURA = 2.0      # segundos esperando a camera devolver a contagem de rostos
 TEMPO_LIMITE_API = 20.0  # nenhuma chamada da API pode travar o programa alem disso
 
 SAUDACAO_INICIAL = "Olá!"   # mostrada no OLED uma vez, ao iniciar
